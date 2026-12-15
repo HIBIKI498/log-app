@@ -1,4 +1,5 @@
 import { ipcRenderer, contextBridge } from 'electron'
+import type { EventNote } from '../src/shared/eventNotes'
 
 type WellbeingScore = 1 | 2 | 3 | 4 | 5
 
@@ -23,6 +24,7 @@ type AiDiaryInput = {
   tags: string[]
   content: string
   bulletPoints: string
+  eventNotes: EventNote[]
   breakfast: string
   lunch: string
   dinner: string
@@ -41,6 +43,7 @@ type SaveEntryInput = {
   tags: string[]
   content: string
   bulletPoints: string
+  eventNotes: EventNote[]
   breakfast: string
   lunch: string
   dinner: string
@@ -58,6 +61,7 @@ type EntryHistoryItem = {
   title: string
   content: string
   bulletPoints: string
+  eventNotes: EventNote[]
   breakfast: string
   lunch: string
   dinner: string
@@ -81,6 +85,7 @@ type UpdateEntryInput = {
   tags: string[]
   content: string
   bulletPoints: string
+  eventNotes: EventNote[]
   breakfast: string
   lunch: string
   dinner: string

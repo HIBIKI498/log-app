@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import {
@@ -19,6 +20,13 @@ import {
   moveCalendarMonth,
 } from '../../shared/calendar'
 import { getTodayString } from '../../shared/date'
+import {
+  collectEventNotes,
+  createEventDraft,
+  formatEventNote,
+  type EventNoteDraft,
+} from '../../shared/eventNotes'
+import { EventNotesDetail, EventNotesEditor } from '../diary/EventNotesEditor'
 import type { FeaturePageProps } from '../../shared/types'
 import {
   CONDITION_OPTIONS,
@@ -28,19 +36,7 @@ import {
   type WellbeingScore,
 } from '../../shared/wellbeing'
 
-type HistoryEntry = {
-  id: number
-  date: string
-  title: string
-  content: string
-  bulletPoints: string
-  breakfast: string
-  lunch: string
-  dinner: string
-  moodScore: WellbeingScore | null
-  conditionScore: WellbeingScore | null
-  tags: string[]
-}
+type HistoryEntry = EntryHistoryItem
 
 type HistoryView = 'list' | 'calendar'
 
@@ -56,6 +52,7 @@ type HistorySearchFilters = {
 }
 
 type HistoryEditDraft = {
+  eventDrafts: EventNoteDraft[]
   id: number
   date: string
   title: string
@@ -104,6 +101,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
   const [historySearchFilters, setHistorySearchFilters] =
     useState<HistorySearchFilters>(createEmptyFilters)
   const [historyEditDraft, setHistoryEditDraft] = useState<HistoryEditDraft | null>(null)
+  const contentRef = useRef<HTMLTextAreaElement>(null)
   const [pendingHistoryDeletion, setPendingHistoryDeletion] = useState<HistoryEntry | null>(null)
   const [expandedHistoryDetailIds, setExpandedHistoryDetailIds] = useState<number[]>([])
 
@@ -291,6 +289,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
 
   const startHistoryEdit = (entry: HistoryEntry) => {
     setHistoryEditDraft({
+      eventDrafts: entry.eventNotes.length ? entry.eventNotes.map(createEventDraft) : [createEventDraft()],
       id: entry.id,
       date: entry.date,
       title: entry.title,
@@ -372,6 +371,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
 
     try {
       const result = await window.logApp.updateEntry({
+        eventNotes: collectEventNotes(historyEditDraft.eventDrafts),
         id: historyEditDraft.id,
         date: historyEditDraft.date,
         title: historyEditDraft.title,
@@ -468,7 +468,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
           <span>キーワード</span>
           <input
             type="search"
-            placeholder="日記や食事のキーワードを検索"
+            placeholder="日記・メモ・食事を検索"
             value={historyKeyword}
             onChange={(event) => setHistoryKeyword(event.target.value)}
           />
@@ -778,9 +778,20 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
                       }
                     />
                   </label>
+                  <div className="history-edit-wide">
+                    <EventNotesEditor
+                      drafts={historyEditDraft.eventDrafts}
+                      onChange={(eventDrafts) => setHistoryEditDraft({ ...historyEditDraft, eventDrafts })}
+                      content={historyEditDraft.content}
+                      onContentChange={(content) => setHistoryEditDraft({ ...historyEditDraft, content })}
+                      contentRef={contentRef}
+                      disabled={isMutatingHistory}
+                    />
+                  </div>
                   <label className="history-edit-wide">
                     <span>出来事・日記</span>
                     <textarea
+                      ref={contentRef}
                       rows={4}
                       value={historyEditDraft.content}
                       onChange={(event) =>
@@ -861,14 +872,12 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
                       ) : null}
                     </div>
                   ) : null}
-                  {entry.content ? <p className="history-item-content">{entry.content}</p> : null}
-                  {!entry.content ? (
-                    <p className="history-item-content">
-                      日記本文はありません。
-                    </p>
-                  ) : null}
+                  <p className="history-item-content">
+                    {entry.content || entry.eventNotes.map(formatEventNote).join('\n') || '日記本文はありません。'}
+                  </p>
                   {isDetailOpen ? (
                     <div className="history-detail-panel" id={detailPanelId}>
+                      <EventNotesDetail notes={entry.eventNotes} />
                       <strong className="history-detail-heading">箇条書きメモ</strong>
                       {bulletPointItems.length > 0 ? (
                         <ul className="history-bullet-list">

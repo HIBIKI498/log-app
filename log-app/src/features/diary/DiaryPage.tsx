@@ -1,9 +1,10 @@
-import { type FocusEvent, type KeyboardEvent, useCallback, useEffect, useState } from 'react'
+import { type FocusEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import {
   createInitialBulletPointLine,
   insertBulletPointLine,
 } from '../../shared/bulletPoints'
 import { getIsoWeekday, getTodayString } from '../../shared/date'
+import { collectEventNotes, createEventDraft } from '../../shared/eventNotes'
 import { WEEKDAYS } from '../../shared/habits'
 import {
   SettingsModal,
@@ -24,6 +25,7 @@ import {
   type WellbeingScore,
 } from '../../shared/wellbeing'
 import { AiDraftPreviewModal } from './AiDraftPreviewModal'
+import { EventNotesEditor } from './EventNotesEditor'
 
 type DiaryPageProps = FeaturePageProps & {
   onOpenAiSettings: () => void
@@ -45,6 +47,8 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
   const [title, setTitle] = useState('')
   const [tags, setTags] = useState('')
   const [content, setContent] = useState('')
+  const contentRef = useRef<HTMLTextAreaElement>(null)
+  const [eventDrafts, setEventDrafts] = useState(() => [createEventDraft()])
   const [bulletPoints, setBulletPoints] = useState('')
   const [breakfast, setBreakfast] = useState('')
   const [lunch, setLunch] = useState('')
@@ -136,6 +140,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
     setTitle('')
     setTags('')
     setContent('')
+    setEventDrafts([createEventDraft()])
     setBulletPoints('')
     setBreakfast('')
     setLunch('')
@@ -208,6 +213,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
         title,
         tags: getMergedTags(),
         content,
+        eventNotes: collectEventNotes(eventDrafts),
         bulletPoints,
         breakfast,
         lunch,
@@ -242,6 +248,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
         title,
         tags: mergedTags,
         content,
+        eventNotes: collectEventNotes(eventDrafts),
         bulletPoints,
         breakfast,
         lunch,
@@ -297,6 +304,15 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
           onChange={(event) => setTitle(event.target.value)}
         />
       </label>
+
+      <EventNotesEditor
+        drafts={eventDrafts}
+        onChange={setEventDrafts}
+        content={content}
+        onContentChange={setContent}
+        contentRef={contentRef}
+        disabled={isSaving || isAiWorking}
+      />
 
       <fieldset className="wellbeing-fieldset">
         <legend>今日の調子（任意）</legend>
@@ -423,6 +439,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
       <label className="field">
         <span>出来事・日記</span>
         <textarea
+          ref={contentRef}
           rows={4}
           placeholder="今日はどんな一日でしたか？"
           value={content}
@@ -448,7 +465,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
           </button>
         </div>
         <p className="ai-assist-description">
-          箇条書きメモや食事、タグから本文を作成したり、入力済みの文章を読みやすく整えたりできます。
+          出来事メモや箇条書きメモ、食事、タグから本文を作成したり、入力済みの文章を読みやすく整えたりできます。
         </p>
         <div className="ai-assist-actions">
           <button

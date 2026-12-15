@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import path from 'node:path'
+import type { EventNote } from '../src/shared/eventNotes'
 
 import {
   deleteAiSettings,
@@ -119,6 +120,7 @@ type EntryInput = {
   tags: string[]
   content: string
   bulletPoints: string
+  eventNotes: EventNote[]
   breakfast: string
   lunch: string
   dinner: string
@@ -137,6 +139,7 @@ type EntryUpdateInput = {
   tags: string[]
   content: string
   bulletPoints: string
+  eventNotes: EventNote[]
   breakfast: string
   lunch: string
   dinner: string
@@ -154,6 +157,7 @@ type EntryHistoryRow = {
   title: string
   content: string
   bulletPoints: string
+  eventNotes: string | null
   breakfast: string
   lunch: string
   dinner: string
@@ -536,6 +540,7 @@ async function migrateAwayRecordFeature(
 async function dropTablesOutsideCurrentSchema(connection: SqliteConnection) {
   const currentTableNames = new Set([
     'entries',
+    'entry_event_notes',
     'tags',
     'entry_tags',
     'habits',
@@ -596,6 +601,14 @@ async function ensureDatabaseSchema() {
     await migrateAwayRecordFeature(connection, databasePath, entryColumns, tagColumns)
     await normalizeEntriesSchema(connection, entryColumns)
     await normalizeTagsSchema(connection, tagColumns)
+
+    // 既存の日記と箇条書きはそのままに、出来事がある日記だけに配列を保存する。
+    await connection.execute(`
+      CREATE TABLE IF NOT EXISTS entry_event_notes (
+        entry_id INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
+        notes TEXT NOT NULL CHECK (json_type(notes) = 'array')
+      )
+    `)
 
     await connection.execute(`
       CREATE TABLE IF NOT EXISTS habits (
@@ -762,6 +775,19 @@ async function upsertHabitLog(
   )
 
   return result.insertId
+}
+
+async function saveEventNotes(connection: SqliteConnection, entryId: number, notes: EventNote[]) {
+  if (notes.length === 0) {
+    await connection.execute('DELETE FROM entry_event_notes WHERE entry_id = ?', [entryId])
+    return
+  }
+
+  await connection.execute(
+    `INSERT INTO entry_event_notes (entry_id, notes) VALUES (?, ?)
+     ON CONFLICT(entry_id) DO UPDATE SET notes = excluded.notes`,
+    [entryId, JSON.stringify(notes)],
+  )
 }
 
 function assertTrustedIpcSender(event: IpcMainInvokeEvent) {
@@ -1188,7 +1214,7 @@ function registerIpcHandlers() {
       const tag = filters.tag?.trim()
 
       if (keyword) {
-        // タイトル、本文、メモ、食事のどれに含まれる語句でも検索できるようにする。
+        // 出来事メモは JSON のキー名を除き、利用者が入力した値だけを検索する。
         conditions.push(`(
           e.title LIKE ?
           OR e.content LIKE ?
@@ -1196,9 +1222,14 @@ function registerIpcHandlers() {
           OR e.breakfast LIKE ?
           OR e.lunch LIKE ?
           OR e.dinner LIKE ?
+          OR EXISTS (
+            SELECT 1 FROM json_each(en.notes) AS note, json_each(note.value) AS field
+            WHERE field.value LIKE ?
+          )
         )`)
         const keywordPattern = `%${keyword}%`
         parameters.push(
+          keywordPattern,
           keywordPattern,
           keywordPattern,
           keywordPattern,
@@ -1239,6 +1270,7 @@ function registerIpcHandlers() {
           e.title,
           e.content,
           e.bullet_points AS bulletPoints,
+          en.notes AS eventNotes,
           e.breakfast,
           e.lunch,
           e.dinner,
@@ -1255,20 +1287,8 @@ function registerIpcHandlers() {
             ) ordered
           ) AS tags
         FROM entries e
-        LEFT JOIN entry_tags et ON e.id = et.entry_id
-        LEFT JOIN tags t ON et.tag_id = t.id
+        LEFT JOIN entry_event_notes en ON en.entry_id = e.id
         ${whereClause}
-        GROUP BY
-          e.id,
-          e.log_date,
-          e.title,
-          e.content,
-          e.bullet_points,
-          e.breakfast,
-          e.lunch,
-          e.dinner,
-          e.mood_score,
-          e.condition_score
         ORDER BY e.log_date DESC, e.id DESC
         ${resultLimitClause}
       `, parameters)
@@ -1279,6 +1299,7 @@ function registerIpcHandlers() {
           title: normalizeEntryTitle(row.title),
           content: row.content,
           bulletPoints: row.bulletPoints ?? '',
+          eventNotes: row.eventNotes ? JSON.parse(row.eventNotes) as EventNote[] : [],
           breakfast: row.breakfast ?? '',
           lunch: row.lunch ?? '',
           dinner: row.dinner ?? '',
@@ -1320,6 +1341,8 @@ function registerIpcHandlers() {
           entry.id,
         ],
       )
+
+      await saveEventNotes(connection, entry.id, entry.eventNotes)
 
       // 編集後のタグ内容に合わせて、既存の紐付けを作り直す。
       await connection.execute('DELETE FROM entry_tags WHERE entry_id = ?', [entry.id])
@@ -1409,6 +1432,7 @@ function registerIpcHandlers() {
         ],
       )
       const entryId = result.insertId
+      await saveEventNotes(connection, entryId, entry.eventNotes)
 
       // 入力されたタグを tags に作成し、entry_tags で今回の日記と紐付ける。
       const uniqueTags = [...new Set(entry.tags.map((tag) => tag.trim()).filter(Boolean))]

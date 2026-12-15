@@ -9,6 +9,7 @@ declare namespace NodeJS {
 }
 
 type WellbeingScore = 1 | 2 | 3 | 4 | 5
+type DiaryEventNote = import('../src/shared/eventNotes').EventNote
 
 type AiSettingsInput = {
   apiKey: string
@@ -31,6 +32,7 @@ type AiDiaryInput = {
   tags: string[]
   content: string
   bulletPoints: string
+  eventNotes: DiaryEventNote[]
   breakfast: string
   lunch: string
   dinner: string
@@ -49,6 +51,7 @@ type SaveEntryInput = {
   tags: string[]
   content: string
   bulletPoints: string
+  eventNotes: DiaryEventNote[]
   breakfast: string
   lunch: string
   dinner: string
@@ -72,6 +75,7 @@ type EntryHistoryItem = {
   title: string
   content: string
   bulletPoints: string
+  eventNotes: DiaryEventNote[]
   breakfast: string
   lunch: string
   dinner: string
@@ -95,6 +99,7 @@ type UpdateEntryInput = {
   tags: string[]
   content: string
   bulletPoints: string
+  eventNotes: DiaryEventNote[]
   breakfast: string
   lunch: string
   dinner: string
