@@ -27,6 +27,8 @@ import {
   type EventNoteDraft,
 } from '../../shared/eventNotes'
 import { EventNotesDetail, EventNotesEditor } from '../diary/EventNotesEditor'
+import { MealDetails, MealEditor } from '../diary/Meals'
+import type { MealPhotoDraft } from '../diary/mealPhoto'
 import type { FeaturePageProps } from '../../shared/types'
 import {
   CONDITION_OPTIONS,
@@ -52,6 +54,7 @@ type HistorySearchFilters = {
 }
 
 type HistoryEditDraft = {
+  photoDraft: MealPhotoDraft
   eventDrafts: EventNoteDraft[]
   id: number
   date: string
@@ -289,6 +292,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
 
   const startHistoryEdit = (entry: HistoryEntry) => {
     setHistoryEditDraft({
+      photoDraft: { changes: {} },
       eventDrafts: entry.eventNotes.length ? entry.eventNotes.map(createEventDraft) : [createEventDraft()],
       id: entry.id,
       date: entry.date,
@@ -358,7 +362,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
   }
 
   const handleUpdateHistoryEntry = async () => {
-    if (!historyEditDraft) {
+    if (!historyEditDraft || historyEditDraft.photoDraft.reading) {
       return
     }
     if (!historyEditDraft.date) {
@@ -371,6 +375,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
 
     try {
       const result = await window.logApp.updateEntry({
+        mealPhotos: historyEditDraft.photoDraft.changes,
         eventNotes: collectEventNotes(historyEditDraft.eventDrafts),
         id: historyEditDraft.id,
         date: historyEditDraft.date,
@@ -644,7 +649,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
           const isPendingDeletion = pendingHistoryDeletion?.id === entry.id
           const isDetailOpen = expandedHistoryDetailIds.includes(entry.id)
           const bulletPointItems = splitBulletPoints(entry.bulletPoints)
-          const hasMealRecord = Boolean(entry.breakfast || entry.lunch || entry.dinner)
+          const hasMealRecord = Boolean(entry.breakfast || entry.lunch || entry.dinner || entry.hasMealPhotos)
           const detailPanelId = `history-detail-${entry.id}`
 
           return (
@@ -723,47 +728,16 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
                   </fieldset>
                   <fieldset className="history-meal-editor history-edit-wide">
                     <legend>その日の食事（任意）</legend>
-                    <div className="meal-input-grid">
-                      <label>
-                        <span>朝食</span>
-                        <textarea
-                          rows={2}
-                          value={historyEditDraft.breakfast}
-                          onChange={(event) =>
-                            setHistoryEditDraft({
-                              ...historyEditDraft,
-                              breakfast: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      <label>
-                        <span>昼食</span>
-                        <textarea
-                          rows={2}
-                          value={historyEditDraft.lunch}
-                          onChange={(event) =>
-                            setHistoryEditDraft({
-                              ...historyEditDraft,
-                              lunch: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      <label>
-                        <span>夕食</span>
-                        <textarea
-                          rows={2}
-                          value={historyEditDraft.dinner}
-                          onChange={(event) =>
-                            setHistoryEditDraft({
-                              ...historyEditDraft,
-                              dinner: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                    </div>
+                    <MealEditor
+                      values={historyEditDraft}
+                      onTextChange={(meal, text) => setHistoryEditDraft({ ...historyEditDraft, [meal]: text })}
+                      draft={historyEditDraft.photoDraft}
+                      onDraftChange={(photoDraft) => setHistoryEditDraft((current) => (
+                        current?.id === entry.id ? { ...current, photoDraft } : current
+                      ))}
+                      savedEntryId={entry.hasMealPhotos ? entry.id : undefined}
+                      disabled={isMutatingHistory}
+                    />
                   </fieldset>
                   <label className="history-edit-wide">
                     <span>タグ</span>
@@ -820,7 +794,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
                   <div className="history-actions history-edit-wide">
                     <button
                       type="button"
-                      disabled={isMutatingHistory}
+                      disabled={isMutatingHistory || Boolean(historyEditDraft.photoDraft.reading)}
                       onClick={() => void handleUpdateHistoryEntry()}
                     >
                       {isMutatingHistory ? '更新中...' : '更新する'}
@@ -842,6 +816,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
                       <time dateTime={entry.date}>{entry.date}</time>
                       <h3>{entry.title || '無題'}</h3>
                     </div>
+                    {entry.hasMealPhotos && <span className="meal-photo-badge">食事の写真あり</span>}
                   </div>
                   {entry.tags.length > 0 ? (
                     <div className="history-tags">
@@ -873,7 +848,8 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
                     </div>
                   ) : null}
                   <p className="history-item-content">
-                    {entry.content || entry.eventNotes.map(formatEventNote).join('\n') || '日記本文はありません。'}
+                    {entry.content || entry.eventNotes.map(formatEventNote).join('\n') ||
+                      (entry.hasMealPhotos ? '「詳細」で食事の写真を見られます。' : '日記本文はありません。')}
                   </p>
                   {isDetailOpen ? (
                     <div className="history-detail-panel" id={detailPanelId}>
@@ -888,31 +864,7 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
                       ) : (
                         <p className="history-detail-empty">箇条書きメモはありません。</p>
                       )}
-                      {hasMealRecord ? (
-                        <div className="history-meal-detail">
-                          <strong className="history-detail-heading">食事</strong>
-                          <dl>
-                            {entry.breakfast ? (
-                              <div>
-                                <dt>朝食</dt>
-                                <dd>{entry.breakfast}</dd>
-                              </div>
-                            ) : null}
-                            {entry.lunch ? (
-                              <div>
-                                <dt>昼食</dt>
-                                <dd>{entry.lunch}</dd>
-                              </div>
-                            ) : null}
-                            {entry.dinner ? (
-                              <div>
-                                <dt>夕食</dt>
-                                <dd>{entry.dinner}</dd>
-                              </div>
-                            ) : null}
-                          </dl>
-                        </div>
-                      ) : null}
+                      {hasMealRecord && <MealDetails entry={entry} />}
                     </div>
                   ) : null}
                   <div className="history-actions">

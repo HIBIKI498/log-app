@@ -10,6 +10,7 @@ declare namespace NodeJS {
 
 type WellbeingScore = 1 | 2 | 3 | 4 | 5
 type DiaryEventNote = import('../src/shared/eventNotes').EventNote
+type DiaryMealPhotos = import('../src/shared/meals').MealPhotos
 
 type AiSettingsInput = {
   apiKey: string
@@ -46,6 +47,7 @@ type AiDiaryDraft = {
 }
 
 type SaveEntryInput = {
+  mealPhotos?: DiaryMealPhotos
   date: string
   title: string
   tags: string[]
@@ -70,6 +72,7 @@ type SaveEntryResult = {
 }
 
 type EntryHistoryItem = {
+  hasMealPhotos: boolean
   id: number
   date: string
   title: string
@@ -93,6 +96,7 @@ type EntrySearchFilters = {
 }
 
 type UpdateEntryInput = {
+  mealPhotos?: DiaryMealPhotos
   id: number
   date: string
   title: string
@@ -158,6 +162,7 @@ interface Window {
     deleteHabit(id: number): Promise<{ id: number }>
     deleteTodo(id: number): Promise<{ id: number }>
     deleteEntry(id: number): Promise<{ id: number }>
+    getMealPhotos(entryId: number): Promise<DiaryMealPhotos>
     listEntries(filters?: EntrySearchFilters): Promise<EntryHistoryItem[]>
     listEntryTags(): Promise<string[]>
     listHabitAchievementReports(): Promise<HabitAchievementReportItem[]>

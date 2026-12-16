@@ -1,0 +1,163 @@
+.meal-input {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 8px;
+}
+
+.meal-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.meal-input .meal-photo-actions .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  border: 1px solid var(--primer-border-default);
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: white;
+  color: var(--primer-fg-default);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.meal-input .meal-photo-actions .secondary-button:first-of-type {
+  flex: 1;
+}
+
+.meal-input .meal-photo-actions .meal-photo-remove {
+  color: var(--primer-danger-fg);
+}
+
+.meal-input .meal-photo-actions .secondary-button:hover {
+  background: var(--primer-canvas-inset);
+}
+
+.meal-input .meal-photo-actions .secondary-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.meal-photo-actions svg,
+.meal-photo-preview svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.meal-input .meal-photo-preview,
+.history-meal-detail .meal-photo-preview {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 142px;
+  overflow: hidden;
+  border: 1px solid var(--primer-border-default);
+  border-radius: 6px;
+  padding: 0;
+  background: var(--primer-canvas-inset);
+  cursor: zoom-in;
+}
+
+.meal-photo-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.meal-photo-preview svg {
+  box-sizing: content-box;
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 5px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 60%);
+  color: white;
+}
+
+.meal-photo-dialog {
+  max-width: 94vw;
+  max-height: 94vh;
+  border: 0;
+  border-radius: 8px;
+  padding: 12px;
+  color: var(--primer-fg-default);
+}
+
+.meal-photo-dialog::backdrop {
+  background: rgb(12 20 30 / 72%);
+}
+
+.meal-photo-dialog > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.meal-photo-dialog img {
+  display: block;
+  max-width: 100%;
+  max-height: 76vh;
+  margin: auto;
+  object-fit: contain;
+}
+
+.meal-photo-hint,
+.history-item .meal-photo-hint {
+  margin: 10px 0 0;
+  color: var(--primer-fg-muted);
+  font-size: 13px;
+}
+
+.meal-photo-error,
+.history-item .meal-photo-error {
+  margin: 0;
+  color: var(--primer-danger-fg);
+  font-size: 13px;
+}
+
+.meal-photo-badge {
+  font-size: 13px;
+  color: var(--primer-fg-muted);
+}
+
+.history-meal-detail.with-photos dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 12px;
+}
+
+.history-meal-detail.with-photos dl > div {
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.history-meal-detail.with-photos dt {
+  color: var(--primer-fg-default);
+}
+
+.history-meal-detail.with-photos dd {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.history-meal-detail .meal-photo-preview {
+  order: -1;
+  width: min(100%, 320px);
+  height: 150px;
+}

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { backup, DatabaseSync } from 'node:sqlite'
 import type { SQLInputValue } from 'node:sqlite'
@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url'
 
 import path from 'node:path'
 import type { EventNote } from '../src/shared/eventNotes'
+import {
+  MEAL_KEYS, PHOTO_MAX_BYTES, PHOTO_MAX_EDGE, PHOTO_PREFIX, type Meal, type MealPhotos,
+} from '../src/shared/meals'
 
 import {
   deleteAiSettings,
@@ -115,6 +118,7 @@ function setupAutoUpdater() {
 type WellbeingScore = 1 | 2 | 3 | 4 | 5
 
 type EntryInput = {
+  mealPhotos?: MealPhotos
   date: string
   title: string
   tags: string[]
@@ -133,6 +137,7 @@ type EntryInput = {
 }
 
 type EntryUpdateInput = {
+  mealPhotos?: MealPhotos
   id: number
   date: string
   title: string
@@ -152,6 +157,7 @@ type IdRow = {
 }
 
 type EntryHistoryRow = {
+  hasMealPhotos: number
   id: number
   date: string
   title: string
@@ -541,6 +547,7 @@ async function dropTablesOutsideCurrentSchema(connection: SqliteConnection) {
   const currentTableNames = new Set([
     'entries',
     'entry_event_notes',
+    'entry_meal_photos',
     'tags',
     'entry_tags',
     'habits',
@@ -607,6 +614,15 @@ async function ensureDatabaseSchema() {
       CREATE TABLE IF NOT EXISTS entry_event_notes (
         entry_id INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
         notes TEXT NOT NULL CHECK (json_type(notes) = 'array')
+      )
+    `)
+
+    await connection.execute(`
+      CREATE TABLE IF NOT EXISTS entry_meal_photos (
+        entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+        meal TEXT NOT NULL CHECK (meal IN ('breakfast', 'lunch', 'dinner')),
+        jpeg BLOB NOT NULL,
+        PRIMARY KEY (entry_id, meal)
       )
     `)
 
@@ -788,6 +804,36 @@ async function saveEventNotes(connection: SqliteConnection, entryId: number, not
      ON CONFLICT(entry_id) DO UPDATE SET notes = excluded.notes`,
     [entryId, JSON.stringify(notes)],
   )
+}
+
+async function saveMealPhotos(connection: SqliteConnection, entryId: number, changes: MealPhotos = {}) {
+  for (const meal of MEAL_KEYS) {
+    const photo = changes[meal]
+    if (photo === undefined) continue
+    if (photo === null) {
+      await connection.execute('DELETE FROM entry_meal_photos WHERE entry_id = ? AND meal = ?', [entryId, meal])
+      continue
+    }
+
+    if (typeof photo !== 'string' || !photo.startsWith(PHOTO_PREFIX)
+      || photo.length > PHOTO_PREFIX.length + Math.ceil(PHOTO_MAX_BYTES / 3) * 4) {
+      throw new Error('食事写真の形式またはサイズを確認してください。')
+    }
+    const bytes = Buffer.from(photo.slice(PHOTO_PREFIX.length), 'base64')
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+      throw new Error('食事写真がJPEG形式ではありません。')
+    }
+    const { width, height } = nativeImage.createFromBuffer(bytes).getSize()
+    if (!width || !height || Math.max(width, height) > PHOTO_MAX_EDGE) {
+      throw new Error('食事写真のサイズが不正です。')
+    }
+
+    await connection.execute(
+      `INSERT INTO entry_meal_photos (entry_id, meal, jpeg) VALUES (?, ?, ?)
+       ON CONFLICT(entry_id, meal) DO UPDATE SET jpeg = excluded.jpeg`,
+      [entryId, meal, bytes],
+    )
+  }
 }
 
 function assertTrustedIpcSender(event: IpcMainInvokeEvent) {
@@ -1204,6 +1250,24 @@ function registerIpcHandlers() {
     }
   })
 
+  // 一覧・カレンダーに写真本体を含めず、詳細表示と編集時に1件分ずつ読み込む。
+  registerTrustedIpcHandler('entries:meal-photos', async (_event, entryId: number) => {
+    const connection = createDatabaseConnection()
+    try {
+      const [rows] = await connection.execute<Array<{ meal: Meal; jpeg: Uint8Array }>>(
+        'SELECT meal, jpeg FROM entry_meal_photos WHERE entry_id = ?',
+        [entryId],
+      )
+      const photos: MealPhotos = {}
+      for (const { meal, jpeg } of rows) {
+        photos[meal] = PHOTO_PREFIX + Buffer.from(jpeg).toString('base64')
+      }
+      return photos
+    } finally {
+      await connection.end()
+    }
+  })
+
   registerTrustedIpcHandler('entries:list', async (_event, filters: EntrySearchFilters = {}) => {
     const connection = createDatabaseConnection()
 
@@ -1271,6 +1335,7 @@ function registerIpcHandlers() {
           e.content,
           e.bullet_points AS bulletPoints,
           en.notes AS eventNotes,
+          EXISTS(SELECT 1 FROM entry_meal_photos p WHERE p.entry_id = e.id) AS hasMealPhotos,
           e.breakfast,
           e.lunch,
           e.dinner,
@@ -1300,6 +1365,7 @@ function registerIpcHandlers() {
           content: row.content,
           bulletPoints: row.bulletPoints ?? '',
           eventNotes: row.eventNotes ? JSON.parse(row.eventNotes) as EventNote[] : [],
+          hasMealPhotos: Boolean(row.hasMealPhotos),
           breakfast: row.breakfast ?? '',
           lunch: row.lunch ?? '',
           dinner: row.dinner ?? '',
@@ -1343,6 +1409,7 @@ function registerIpcHandlers() {
       )
 
       await saveEventNotes(connection, entry.id, entry.eventNotes)
+      await saveMealPhotos(connection, entry.id, entry.mealPhotos)
 
       // 編集後のタグ内容に合わせて、既存の紐付けを作り直す。
       await connection.execute('DELETE FROM entry_tags WHERE entry_id = ?', [entry.id])
@@ -1433,6 +1500,7 @@ function registerIpcHandlers() {
       )
       const entryId = result.insertId
       await saveEventNotes(connection, entryId, entry.eventNotes)
+      await saveMealPhotos(connection, entryId, entry.mealPhotos)
 
       // 入力されたタグを tags に作成し、entry_tags で今回の日記と紐付ける。
       const uniqueTags = [...new Set(entry.tags.map((tag) => tag.trim()).filter(Boolean))]

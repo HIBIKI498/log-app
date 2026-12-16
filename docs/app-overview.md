@@ -1,6 +1,6 @@
 # log-app の概要・構成・機能一覧
 
-2026年12月15日確認 ｜ `AI導入` ブランチの `5bad0b2` に出来事メモの試作を追加 ｜ [package.json](../log-app/package.json) のバージョンは `1.0.7`
+2026年12月16日確認 ｜ `AI導入` ブランチに食事写真の保存機能を追加 ｜ [package.json](../log-app/package.json) のバージョンは `1.0.7`
 
 **log-app は、やることの管理と一日の振り返りを同じ端末で行えるデスクトップアプリです。** 起動すると未完了の ToDo が期限順に並びます。日記には出来事や食事、気分、体調のほか、曜日ごとに設定した習慣の達成状況を記録できます。記録は端末内に保存され、AI を設定しなくても基本機能を使えます。
 
@@ -11,7 +11,7 @@
 | 画面 | できること |
 | --- | --- |
 | [ToDo](../log-app/src/features/todos/TodoPage.tsx) | タスクの追加・修正・削除、完了と未完了の切り替え。期限日または無期限、優先度（低・通常・高）を設定。状態別の件数、期限切れ、期限日ごとのグループを表示。未完了・完了・すべての絞り込みと、日付順・重要度順の切り替えが可能。 |
-| [日記](../log-app/src/features/diary/DiaryPage.tsx) | 日付、タイトル、本文、出来事メモ（5W1H）、箇条書きメモ、朝食・昼食・夕食、気分と体調（各5段階）、タグ、習慣チェックを入力。箇条書きの「・」を自動挿入。AI による下書き作成・文章修正、保存、入力クリアに対応。 |
+| [日記](../log-app/src/features/diary/DiaryPage.tsx) | 日付、タイトル、本文、出来事メモ（5W1H）、箇条書きメモ、朝食・昼食・夕食の内容と写真、気分と体調（各5段階）、タグ、習慣チェックを入力。箇条書きの「・」を自動挿入。AI による下書き作成・文章修正、保存、入力クリアに対応。 |
 | [履歴](../log-app/src/features/history/HistoryPage.tsx) | 日記の一覧・月間カレンダー表示、詳細の開閉、編集、削除。タイトル・本文・メモ・食事をキーワード検索し、タグと日付範囲で絞り込み。カレンダーに日別件数と気分の絵文字を表示し、選択した日の日記を新規作成。 |
 | [レポート](../log-app/src/features/reports/ReportsPage.tsx) | 習慣ごとの達成回数、記録回数、達成率を数値とバーで表示。集計対象は全期間の習慣記録。 |
 | [タグ](../log-app/src/features/tags/TagsPage.tsx) | 固定タグの追加・改名・固定解除。習慣の追加・改名・削除、実行曜日の選択。日記画面の「＋」と歯車からも同じ項目を管理可能。 |
@@ -23,6 +23,10 @@
 - **過去の日付で書く**　「履歴」→「カレンダー表示」→ 日付選択 →「この日に日記を書く」で、日記フォームの日付が変わります。既存の日記の修正は「履歴」の「編集」から行います。
 - **習慣を振り返る**　「タグ」で習慣と曜日を設定 →「日記」で対象日の習慣をチェックして保存 →「レポート」で達成率を確認します。ToDo の完了状態はこの集計に含まれません。
 - **AI を使う**　「AI設定」でキーとモデルを保存 →「日記」で作成または修正を実行 → [プレビュー](../log-app/src/features/diary/AiDraftPreviewModal.tsx)で現在の内容と提案を比較します。「本文に反映」でタイトルと本文が変わり、「保存する」で日記に保存されます。提案の破棄も可能です。
+
+### 食事の写真を残す
+
+[食事欄](../log-app/src/features/diary/Meals.tsx)では、朝食・昼食・夕食に各1枚まで写真を追加できます。ファイル選択、ドロップ、貼り付けに対応しています。写真だけでも保存でき、「履歴」→「詳細」で拡大し、「編集」で差し替えたり外したりできます。画像は[端末内で変換](../log-app/src/features/diary/mealPhoto.ts)し、長辺最大1,920pxのJPEGとして日記と一緒に保存します。
 
 ### 出来事メモから日記を書く
 
@@ -53,7 +57,7 @@
 | --- | --- | --- |
 | 画面と状態 | [main.tsx](../log-app/src/main.tsx)、[App.tsx](../log-app/src/App.tsx)、[features/](../log-app/src/features/) | React 18 と TypeScript。各画面は表示・非表示で切り替え、画面ごとに入力状態とデータ取得を管理。 |
 | 共通部品と外観 | [shared/](../log-app/src/shared/)、[index.css](../log-app/src/index.css)、[primer-theme.css](../log-app/src/primer-theme.css) | 設定・削除確認ダイアログ、日付や曜日、気分・体調、入力補助を共通化。GitHub Primer を参考にした CSS を適用。 |
-| 画面と端末の連携 | [preload.ts](../log-app/electron/preload.ts)、[electron-env.d.ts](../log-app/electron/electron-env.d.ts) | `window.logApp` に23個の操作を公開。画面から Electron のメインプロセスに処理を依頼する仕組み（IPC）とその型定義。 |
+| 画面と端末の連携 | [preload.ts](../log-app/electron/preload.ts)、[electron-env.d.ts](../log-app/electron/electron-env.d.ts) | `window.logApp` に24個の操作を公開。画面から Electron のメインプロセスに処理を依頼する仕組み（IPC）とその型定義。 |
 | アプリ本体とデータ管理 | [electron/main.ts](../log-app/electron/main.ts) | Electron 43。ウィンドウ作成、IPC の受付、SQLite の初期化・移行・読み書き・集計、アプリの更新確認を担当。 |
 | AI 連携 | [aiSettings.ts](../log-app/electron/ai/aiSettings.ts)、[openAiDiary.ts](../log-app/electron/ai/openAiDiary.ts) | API キーの暗号化・保存、モデル設定、接続テスト、OpenAI Responses API の呼び出し、Zod による出力形式の検証。 |
 | ビルドと配布 | [vite.config.ts](../log-app/vite.config.ts)、[electron-builder.json5](../log-app/electron-builder.json5) | Vite 8 で画面と Electron のコードをビルドし、electron-builder で配布用にパッケージ化。 |
@@ -71,13 +75,14 @@ React の各画面
 インストーラー版の起動時 → GitHub Releases で更新を確認
 ```
 
-### SQLite の8テーブル
+### SQLite の9テーブル
 
 Electron 内蔵の `node:sqlite` を使用します。標準の保存先は Electron の `userData` 配下の `log-app.db` で、`SQLITE_DB_PATH` で変更できます。
 
 | テーブル | 保存内容と関連 |
 | --- | --- |
 | `entries` | 日記の本体。日付、タイトル、本文、メモ、3食、気分、体調などを1件ずつ保存。 |
+| `entry_meal_photos` | 日記IDと食事区分ごとにJPEGを1枚保存。履歴一覧は写真の有無だけを取得し、詳細・編集時に画像を読み込みます。日記を削除すると写真も削除されます。 |
 | `entry_event_notes` | 日記ごとの出来事メモを入力順の JSON 配列として保存。空欄のみの出来事は除外し、日記の削除時に連動して削除。 |
 | `tags` | タグ名と固定状態。固定タグと自由入力タグで共用。 |
 | `entry_tags` | 日記とタグを多対多で結ぶ対応表。 |
@@ -89,15 +94,15 @@ Electron 内蔵の `node:sqlite` を使用します。標準の保存先は Elec
 ### 端末内の保存と外部通信
 
 - 日記などの SQLite ファイルは暗号化されません。OpenAI API キーは Electron の `safeStorage` で暗号化し、`userData/ai-settings.json` にモデル名とともに保存します。
-- AI による作成・修正では、入力中の日付、タイトル、本文、出来事メモ、箇条書きメモ、タグ、食事、気分、体調を OpenAI API に送ります。習慣チェック、ToDo、過去の日記一覧は送信対象に含まれません。接続テストは選択モデルの情報を取得します。
+- AI による作成・修正では、入力中の日付、タイトル、本文、出来事メモ、箇条書きメモ、タグ、食事、気分、体調を OpenAI API に送ります。食事の写真、習慣チェック、ToDo、過去の日記一覧は送信対象に含まれません。接続テストは選択モデルの情報を取得します。
 - 旧「記録」機能を含むデータベースの移行時にはバックアップを作成します。通常利用向けのバックアップ・復元画面はありません。
-- **データベースを拡張する際の注意**　起動時に [dropTablesOutsideCurrentSchema](../log-app/electron/main.ts#L540) が上記8つに含まれないユーザー定義テーブルを削除します。試作前の版で同じデータベースを開くと出来事メモのテーブルが削除されます。
+- **データベースを拡張する際の注意**　起動時に [dropTablesOutsideCurrentSchema](../log-app/electron/main.ts#L546) が上記9つに含まれないユーザー定義テーブルを削除します。同じデータベースを旧版で開くと、その版が対応していない食事写真や出来事メモのテーブルが削除されます。
 
 ## 4. 開発・配布・確認範囲
 
 - [開発手順](../README.md)に従い、`log-app/` で依存関係を導入し、`npm run dev` で起動します。[CI](../.github/workflows/ci.yml) は Windows と Node.js 22 で依存関係の監査、Lint、型チェック、Vite ビルドを実行します。
 - [リリース処理](../.github/workflows/release.yml) は Windows x64 用のインストーラー版とポータブル版を作成し、パッケージ版の SQLite 読み書きを確認します。[配布手順](../log-app/DEPLOYMENT.md)ではインストーラー版が自動更新、ポータブル版は手動差し替えです。macOS・Linux 用のビルド設定もありますが、現行の配布ワークフローは Windows が対象です。
-- 型チェック、Lint、Vite ビルドを実行しました。日記・タグ・習慣・ToDo の主要な保存処理、履歴の件数上限、達成率はメモリ上の SQLite で確認しました。出来事メモはテスト用のデータベースを使い、Electron の画面で入力、本文への追記、保存、検索、編集、削除を確認しました。OpenAI API への接続と配布版の更新は未検証です。
+- 型チェック、Lint、Vite ビルドを実行しました。日記・タグ・習慣・ToDo の主要な保存処理、履歴の件数上限、達成率はメモリ上の SQLite で確認しました。出来事メモはテスト用のデータベースを使い、Electron の画面で入力、本文への追記、保存、検索、編集、削除を確認しました。食事写真は追加・差し替え・削除、写真単独での保存、再起動後の表示を確認しました。OpenAI API への接続と配布版の更新は未検証です。
 
 ## 5. 改善候補
 

@@ -26,6 +26,8 @@ import {
 } from '../../shared/wellbeing'
 import { AiDraftPreviewModal } from './AiDraftPreviewModal'
 import { EventNotesEditor } from './EventNotesEditor'
+import { MealEditor } from './Meals'
+import type { MealPhotoDraft } from './mealPhoto'
 
 type DiaryPageProps = FeaturePageProps & {
   onOpenAiSettings: () => void
@@ -50,9 +52,8 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
   const contentRef = useRef<HTMLTextAreaElement>(null)
   const [eventDrafts, setEventDrafts] = useState(() => [createEventDraft()])
   const [bulletPoints, setBulletPoints] = useState('')
-  const [breakfast, setBreakfast] = useState('')
-  const [lunch, setLunch] = useState('')
-  const [dinner, setDinner] = useState('')
+  const [meals, setMeals] = useState({ breakfast: '', lunch: '', dinner: '' })
+  const [photoDraft, setPhotoDraft] = useState<MealPhotoDraft>({ changes: {} })
   const [moodScore, setMoodScore] = useState<WellbeingScore | null>(null)
   const [conditionScore, setConditionScore] = useState<WellbeingScore | null>(null)
   const [habitChecks, setHabitChecks] = useState<Record<number, boolean>>({})
@@ -142,9 +143,8 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
     setContent('')
     setEventDrafts([createEventDraft()])
     setBulletPoints('')
-    setBreakfast('')
-    setLunch('')
-    setDinner('')
+    setMeals({ breakfast: '', lunch: '', dinner: '' })
+    setPhotoDraft({ changes: {} })
     setMoodScore(null)
     setConditionScore(null)
     setSelectedFixedTagIds([])
@@ -215,9 +215,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
         content,
         eventNotes: collectEventNotes(eventDrafts),
         bulletPoints,
-        breakfast,
-        lunch,
-        dinner,
+        ...meals,
         moodScore,
         conditionScore,
       })
@@ -232,6 +230,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
   }
 
   const handleSave = async () => {
+    if (photoDraft.reading || isSaving || isAiWorking) return
     const mergedTags = getMergedTags()
 
     if (!date) {
@@ -247,12 +246,11 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
         date,
         title,
         tags: mergedTags,
+        mealPhotos: photoDraft.changes,
         content,
         eventNotes: collectEventNotes(eventDrafts),
         bulletPoints,
-        breakfast,
-        lunch,
-        dinner,
+        ...meals,
         moodScore,
         conditionScore,
         habits: scheduledHabitSettings.map((habit) => ({
@@ -350,35 +348,13 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
 
       <fieldset className="meal-fieldset">
         <legend>今日の食事（任意）</legend>
-        <div className="meal-input-grid">
-          <label>
-            <span>朝食</span>
-            <textarea
-              rows={2}
-              placeholder="例: トースト、ヨーグルト"
-              value={breakfast}
-              onChange={(event) => setBreakfast(event.target.value)}
-            />
-          </label>
-          <label>
-            <span>昼食</span>
-            <textarea
-              rows={2}
-              placeholder="例: おにぎり、みそ汁"
-              value={lunch}
-              onChange={(event) => setLunch(event.target.value)}
-            />
-          </label>
-          <label>
-            <span>夕食</span>
-            <textarea
-              rows={2}
-              placeholder="例: カレー、サラダ"
-              value={dinner}
-              onChange={(event) => setDinner(event.target.value)}
-            />
-          </label>
-        </div>
+        <MealEditor
+          values={meals}
+          onTextChange={(meal, text) => setMeals({ ...meals, [meal]: text })}
+          draft={photoDraft}
+          onDraftChange={setPhotoDraft}
+          disabled={isSaving}
+        />
       </fieldset>
 
       <div className="field">
@@ -485,7 +461,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
           </button>
         </div>
         <p className="ai-assist-notice">
-          実行時に現在の入力内容をOpenAI APIへ送信します。提案は確認後に反映され、自動保存されません。
+          食事の写真を除く日記の入力内容をOpenAI APIへ送信します。提案は確認後に反映され、自動保存されません。
         </p>
         {aiMessage ? <p className="ai-assist-message" role="status">{aiMessage}</p> : null}
       </section>
@@ -525,13 +501,13 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
       </section>
 
       <div className="form-actions">
-        <button type="submit" disabled={isSaving || isAiWorking}>
-          {isSaving ? '保存中...' : '保存する'}
+        <button type="submit" disabled={isSaving || isAiWorking || Boolean(photoDraft.reading)}>
+          {isSaving ? '保存中...' : photoDraft.reading ? '写真を準備中…' : '保存する'}
         </button>
         <button
           className="secondary-button"
           type="button"
-          disabled={isSaving || isAiWorking}
+          disabled={isSaving || isAiWorking || Boolean(photoDraft.reading)}
           onClick={() => {
             resetDiaryForm()
             setMessage('')

@@ -38,6 +38,7 @@ type AiDiaryDraft = {
 }
 
 type SaveEntryInput = {
+  mealPhotos?: DiaryMealPhotos
   date: string
   title: string
   tags: string[]
@@ -56,6 +57,7 @@ type SaveEntryInput = {
 }
 
 type EntryHistoryItem = {
+  hasMealPhotos: boolean
   id: number
   date: string
   title: string
@@ -79,6 +81,7 @@ type EntrySearchFilters = {
 }
 
 type UpdateEntryInput = {
+  mealPhotos?: DiaryMealPhotos
   id: number
   date: string
   title: string
@@ -166,6 +169,9 @@ contextBridge.exposeInMainWorld('logApp', {
   },
   deleteEntry(id: number) {
     return ipcRenderer.invoke('entries:delete', id) as Promise<{ id: number }>
+  },
+  getMealPhotos(entryId: number) {
+    return ipcRenderer.invoke('entries:meal-photos', entryId) as Promise<DiaryMealPhotos>
   },
   listEntries(filters: EntrySearchFilters = {}) {
     return ipcRenderer.invoke('entries:list', filters) as Promise<EntryHistoryItem[]>
