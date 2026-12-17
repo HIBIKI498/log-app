@@ -1,5 +1,6 @@
 import { ipcRenderer, contextBridge } from 'electron'
 import type { EventNote } from '../src/shared/eventNotes'
+import type { FoodFilter, FoodPeriod, FrequentFood } from '../src/shared/foodFrequency'
 
 type WellbeingScore = 1 | 2 | 3 | 4 | 5
 
@@ -178,6 +179,9 @@ contextBridge.exposeInMainWorld('logApp', {
   },
   listEntryTags() {
     return ipcRenderer.invoke('entries:list-tags') as Promise<string[]>
+  },
+  listFrequentFoods(filter: FoodFilter, days: FoodPeriod) {
+    return ipcRenderer.invoke('reports:frequent-foods', filter, days) as Promise<FrequentFood[]>
   },
   listHabitAchievementReports() {
     return ipcRenderer.invoke(

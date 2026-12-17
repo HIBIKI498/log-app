@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { MEAL_KEYS, type Meal, type MealPhotos } from '../../shared/meals'
+import { MEAL_KEYS, MEAL_LABELS as labels, type Meal, type MealPhotos } from '../../shared/meals'
+import { appendFood, includesFood } from '../../shared/foodFrequency'
+import { useFrequentFoods } from '../../shared/useFrequentFoods'
 import { ACCEPTED_PHOTOS, prepareMealPhoto, type MealPhotoDraft } from './mealPhoto'
 import './meals.css'
 
-const labels = { breakfast: '朝食', lunch: '昼食', dinner: '夕食' }
 const examples = { breakfast: 'トースト、ヨーグルト', lunch: 'おにぎり、みそ汁', dinner: 'カレー、サラダ' }
 
 function useSavedPhotos(entryId?: number) {
@@ -68,6 +69,74 @@ function PhotoPreview({ src, label }: { src: string; label: string }) {
   )
 }
 
+type FoodPickerProps = {
+  meal: Meal
+  text: string
+  onChange: (text: string) => void
+  disabled: boolean
+}
+
+function FoodPicker({ meal, text, onChange, disabled }: FoodPickerProps) {
+  const [open, setOpen] = useState(false)
+  const { foods, error } = useFrequentFoods(meal, 0, open)
+  const toggle = useRef<HTMLButtonElement>(null)
+
+  return (
+    <div
+      className="food-picker"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          setOpen(false)
+          toggle.current?.focus()
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="food-picker-toggle"
+        aria-expanded={open}
+        aria-label={`${labels[meal]}のよく食べるもの`}
+        ref={toggle}
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+      >
+        よく食べるもの
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16">
+          <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" />
+        </svg>
+      </button>
+      {open && (
+        <div className="food-picker-options">
+          <span role="status">
+            {error || (!foods ? '集計中…' : foods.length
+              ? '全期間の上位5品から追加'
+              : `${labels[meal]}の記録がまだありません。`)}
+          </span>
+          {foods?.slice(0, 5).map(({ name, count }) => {
+            const selected = includesFood(text, name)
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-disabled={selected || disabled}
+                onClick={() => {
+                  if (!selected && !disabled) onChange(appendFood(text, name))
+                }}
+              >
+                <span>{selected && '✓ '}{name}</span>
+                <small>{count.toLocaleString()}回</small>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 type MealEditorProps = {
   values: Record<Meal, string>
   onTextChange: (meal: Meal, text: string) => void
@@ -122,16 +191,23 @@ export function MealEditor({
                 }
               }}
             >
-              <label>
+              <div className="meal-field-heading">
                 <span>{label}</span>
-                <textarea
-                  rows={2}
-                  placeholder={`例: ${examples[meal]}`}
-                  value={values[meal]}
+                <FoodPicker
+                  meal={meal}
+                  text={values[meal]}
+                  onChange={(text) => onTextChange(meal, text)}
                   disabled={disabled}
-                  onChange={(event) => onTextChange(meal, event.target.value)}
                 />
-              </label>
+              </div>
+              <textarea
+                aria-label={label}
+                rows={2}
+                placeholder={`例: ${examples[meal]}`}
+                value={values[meal]}
+                disabled={disabled}
+                onChange={(event) => onTextChange(meal, event.target.value)}
+              />
               {photo && <PhotoPreview src={photo} label={label} />}
               <div className="meal-photo-actions">
                 <input

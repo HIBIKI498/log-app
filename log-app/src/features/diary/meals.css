@@ -161,3 +161,77 @@
   width: min(100%, 320px);
   height: 150px;
 }
+
+.meal-field-heading {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.meal-input .food-picker button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 4px;
+  color: var(--primer-accent-fg);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.meal-input .food-picker button:hover {
+  background: var(--primer-canvas-inset);
+}
+
+.food-picker-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.food-picker-options {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 100%;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--primer-border-default);
+  border-radius: 6px;
+  padding: 6px;
+  background: var(--primer-canvas-default);
+  box-shadow: 0 6px 18px rgb(31 35 40 / 12%);
+}
+
+.food-picker-options > span {
+  display: block;
+  padding: 4px 6px;
+  color: var(--primer-fg-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.food-picker .food-picker-options button {
+  width: 100%;
+  justify-content: space-between;
+  padding: 6px;
+  text-align: left;
+  color: var(--primer-fg-default);
+  overflow-wrap: anywhere;
+}
+
+.food-picker-options small {
+  white-space: nowrap;
+  color: var(--primer-fg-muted);
+  font-size: 12px;
+}
+
+.food-picker .food-picker-options button[aria-disabled="true"] {
+  color: var(--primer-success-fg);
+  cursor: default;
+}

@@ -1,6 +1,6 @@
 # log-app の概要・構成・機能一覧
 
-2026年12月16日確認 ｜ `AI導入` ブランチに食事写真の保存機能を追加 ｜ [package.json](../log-app/package.json) のバージョンは `1.0.7`
+2026年12月17日確認 ｜ `AI導入` ブランチに「よく食べるもの」を追加 ｜ [package.json](../log-app/package.json) のバージョンは `1.0.7`
 
 **log-app は、やることの管理と一日の振り返りを同じ端末で行えるデスクトップアプリです。** 起動すると未完了の ToDo が期限順に並びます。日記には出来事や食事、気分、体調のほか、曜日ごとに設定した習慣の達成状況を記録できます。記録は端末内に保存され、AI を設定しなくても基本機能を使えます。
 
@@ -13,7 +13,7 @@
 | [ToDo](../log-app/src/features/todos/TodoPage.tsx) | タスクの追加・修正・削除、完了と未完了の切り替え。期限日または無期限、優先度（低・通常・高）を設定。状態別の件数、期限切れ、期限日ごとのグループを表示。未完了・完了・すべての絞り込みと、日付順・重要度順の切り替えが可能。 |
 | [日記](../log-app/src/features/diary/DiaryPage.tsx) | 日付、タイトル、本文、出来事メモ（5W1H）、箇条書きメモ、朝食・昼食・夕食の内容と写真、気分と体調（各5段階）、タグ、習慣チェックを入力。箇条書きの「・」を自動挿入。AI による下書き作成・文章修正、保存、入力クリアに対応。 |
 | [履歴](../log-app/src/features/history/HistoryPage.tsx) | 日記の一覧・月間カレンダー表示、詳細の開閉、編集、削除。タイトル・本文・メモ・食事をキーワード検索し、タグと日付範囲で絞り込み。カレンダーに日別件数と気分の絵文字を表示し、選択した日の日記を新規作成。 |
-| [レポート](../log-app/src/features/reports/ReportsPage.tsx) | 習慣ごとの達成回数、記録回数、達成率を数値とバーで表示。集計対象は全期間の習慣記録。 |
+| [レポート](../log-app/src/features/reports/ReportsPage.tsx) | 料理別の記録回数と最後に食べた日を、朝食・昼食・夕食ごと、期間ごとに確認可能。習慣の達成回数、記録回数、達成率は全期間で集計。 |
 | [タグ](../log-app/src/features/tags/TagsPage.tsx) | 固定タグの追加・改名・固定解除。習慣の追加・改名・削除、実行曜日の選択。日記画面の「＋」と歯車からも同じ項目を管理可能。 |
 | [AI設定](../log-app/src/features/ai/AiSettingsPage.tsx) | OpenAI API キーの登録・変更・削除、モデル選択、設定状態の確認、接続テスト。保存済みのキーは画面に再表示しない。 |
 
@@ -23,6 +23,14 @@
 - **過去の日付で書く**　「履歴」→「カレンダー表示」→ 日付選択 →「この日に日記を書く」で、日記フォームの日付が変わります。既存の日記の修正は「履歴」の「編集」から行います。
 - **習慣を振り返る**　「タグ」で習慣と曜日を設定 →「日記」で対象日の習慣をチェックして保存 →「レポート」で達成率を確認します。ToDo の完了状態はこの集計に含まれません。
 - **AI を使う**　「AI設定」でキーとモデルを保存 →「日記」で作成または修正を実行 → [プレビュー](../log-app/src/features/diary/AiDraftPreviewModal.tsx)で現在の内容と提案を比較します。「本文に反映」でタイトルと本文が変わり、「保存する」で日記に保存されます。提案の破棄も可能です。
+
+### よく食べるものを調べる
+
+[レポート](../log-app/src/features/reports/FoodReport.tsx)では、全期間と今日を含む直近7日・30日・90日の中から期間を選べます。「朝食」「昼食」「夕食」で絞り込めます。日記や履歴の食事欄でも「よく食べるもの」を開くと、その食事の全期間の上位5品を追記できます。
+
+[集計処理](../log-app/src/shared/foodFrequency.ts)では料理名を読点、カンマ、改行などで区切り、同じ日付・同じ食事の重複は1回と数えます。全角・半角と英字の大小は区別しません。写真だけの食事、空欄、「なし」などの欠食、未来の日記は集計しません。回数が同じ場合は最後の記録日が新しい順、次に料理名順で並べます。習慣の集計期間は変わりません。
+
+[テストデータを使ったランキングの画面例](frequent-foods.png)
 
 ### 食事の写真を残す
 
@@ -57,7 +65,7 @@
 | --- | --- | --- |
 | 画面と状態 | [main.tsx](../log-app/src/main.tsx)、[App.tsx](../log-app/src/App.tsx)、[features/](../log-app/src/features/) | React 18 と TypeScript。各画面は表示・非表示で切り替え、画面ごとに入力状態とデータ取得を管理。 |
 | 共通部品と外観 | [shared/](../log-app/src/shared/)、[index.css](../log-app/src/index.css)、[primer-theme.css](../log-app/src/primer-theme.css) | 設定・削除確認ダイアログ、日付や曜日、気分・体調、入力補助を共通化。GitHub Primer を参考にした CSS を適用。 |
-| 画面と端末の連携 | [preload.ts](../log-app/electron/preload.ts)、[electron-env.d.ts](../log-app/electron/electron-env.d.ts) | `window.logApp` に24個の操作を公開。画面から Electron のメインプロセスに処理を依頼する仕組み（IPC）とその型定義。 |
+| 画面と端末の連携 | [preload.ts](../log-app/electron/preload.ts)、[electron-env.d.ts](../log-app/electron/electron-env.d.ts) | `window.logApp` に25個の操作を公開。画面から Electron のメインプロセスに処理を依頼する仕組み（IPC）とその型定義。 |
 | アプリ本体とデータ管理 | [electron/main.ts](../log-app/electron/main.ts) | Electron 43。ウィンドウ作成、IPC の受付、SQLite の初期化・移行・読み書き・集計、アプリの更新確認を担当。 |
 | AI 連携 | [aiSettings.ts](../log-app/electron/ai/aiSettings.ts)、[openAiDiary.ts](../log-app/electron/ai/openAiDiary.ts) | API キーの暗号化・保存、モデル設定、接続テスト、OpenAI Responses API の呼び出し、Zod による出力形式の検証。 |
 | ビルドと配布 | [vite.config.ts](../log-app/vite.config.ts)、[electron-builder.json5](../log-app/electron-builder.json5) | Vite 8 で画面と Electron のコードをビルドし、electron-builder で配布用にパッケージ化。 |
@@ -96,7 +104,7 @@ Electron 内蔵の `node:sqlite` を使用します。標準の保存先は Elec
 - 日記などの SQLite ファイルは暗号化されません。OpenAI API キーは Electron の `safeStorage` で暗号化し、`userData/ai-settings.json` にモデル名とともに保存します。
 - AI による作成・修正では、入力中の日付、タイトル、本文、出来事メモ、箇条書きメモ、タグ、食事、気分、体調を OpenAI API に送ります。食事の写真、習慣チェック、ToDo、過去の日記一覧は送信対象に含まれません。接続テストは選択モデルの情報を取得します。
 - 旧「記録」機能を含むデータベースの移行時にはバックアップを作成します。通常利用向けのバックアップ・復元画面はありません。
-- **データベースを拡張する際の注意**　起動時に [dropTablesOutsideCurrentSchema](../log-app/electron/main.ts#L546) が上記9つに含まれないユーザー定義テーブルを削除します。同じデータベースを旧版で開くと、その版が対応していない食事写真や出来事メモのテーブルが削除されます。
+- **データベースを拡張する際の注意**　起動時に [dropTablesOutsideCurrentSchema](../log-app/electron/main.ts#L547) が上記9つに含まれないユーザー定義テーブルを削除します。同じデータベースを旧版で開くと、その版が対応していない食事写真や出来事メモのテーブルが削除されます。
 
 ## 4. 開発・配布・確認範囲
 
@@ -112,4 +120,4 @@ Electron 内蔵の `node:sqlite` を使用します。標準の保存先は Elec
 | --- | --- | --- |
 | 1 | 日付を選ぶと、その日の習慣チェックを読み込む。履歴からも実績を修正できるようにする。 | 同じ日に日記を追加しても、変更していない習慣の実績が残る。 |
 | 2 | バックアップと復元を画面から実行できるようにし、起動時のテーブル削除を見直す。 | 更新前の状態を復元でき、追加したデータが再起動後も残る。 |
-| 3 | 履歴一覧に「さらに表示」を追加し、レポートで週・月などの期間を選べるようにする。 | 検索結果の101件目以降も読め、指定期間の達成・未達成・未記録を区別できる。 |
+| 3 | 履歴一覧に「さらに表示」を追加し、習慣レポートで週・月などの期間を選べるようにする。 | 検索結果の101件目以降も読め、指定期間の達成・未達成・未記録を区別できる。 |

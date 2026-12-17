@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 import path from 'node:path'
 import type { EventNote } from '../src/shared/eventNotes'
+import { rankFoods, type FoodFilter, type FoodPeriod } from '../src/shared/foodFrequency'
 import {
   MEAL_KEYS, PHOTO_MAX_BYTES, PHOTO_MAX_EDGE, PHOTO_PREFIX, type Meal, type MealPhotos,
 } from '../src/shared/meals'
@@ -1002,6 +1003,29 @@ function registerIpcHandlers() {
     try {
       await connection.execute('DELETE FROM todos WHERE id = ?', [id])
       return { id }
+    } finally {
+      await connection.end()
+    }
+  })
+
+  registerTrustedIpcHandler('reports:frequent-foods', async (_event, filter: FoodFilter, days: FoodPeriod) => {
+    if ((filter !== 'all' && !MEAL_KEYS.includes(filter)) || ![0, 7, 30, 90].includes(days)) {
+      throw new Error('食事の種類と集計期間を確認してください。')
+    }
+
+    const connection = createDatabaseConnection()
+    try {
+      // 履歴一覧の100件制限を受けず、本文や写真を読み込まずに集計する。
+      const [records] = await connection.execute<Array<Record<Meal, string> & { date: string }>>(
+        `SELECT log_date AS date, breakfast, lunch, dinner
+         FROM entries
+         WHERE log_date <= date('now', 'localtime')
+           AND (? = 0 OR log_date >= date('now', 'localtime', ?))
+           AND (breakfast <> '' OR lunch <> '' OR dinner <> '')
+         ORDER BY log_date DESC, id DESC`,
+        [days, `${1 - days} days`],
+      )
+      return rankFoods(records, filter)
     } finally {
       await connection.end()
     }

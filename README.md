@@ -42,6 +42,7 @@ npm run dev
 npx tsc --noEmit
 npm run lint
 npx vite build
+node --experimental-strip-types --test tests/foodFrequency.test.mjs
 ```
 
 Windows 用インストーラーまで作る場合:
@@ -65,7 +66,17 @@ npm run build
 - OpenAI APIによる日記本文の生成・文章修正
 - 習慣項目の曜日設定、日記画面でのチェック記録
 - レポート画面での習慣達成率表示
+- よく食べるもののランキング、日記と履歴編集での料理名の入力補助
 - ToDo の追加、完了切り替え、絞り込み、削除
+
+## よく食べるものを確認する
+
+「レポート」→「よく食べるもの」に、料理ごとの記録回数と最後に食べた日を表示します。朝食・昼食・夕食で絞り込み、全期間または今日を含む直近7日・30日・90日を選べます。最初の10品に続く料理は「さらに表示」で確認できます。
+
+- 食事欄で「トースト、ヨーグルト」のように読点・カンマ・改行などで区切ると、料理ごとに集計されます。
+- 同じ日の同じ食事に重複した料理は、複数の日記に書いても1回です。朝食と夕食の両方に書くと2回です。
+- 写真だけの記録、空欄、「なし」や「朝食抜き」などの欠食を表す入力、未来の日付は対象外です。全角・半角や英字の大小をまとめますが、「味噌汁」と「みそ汁」は別の料理として数えます。
+- 日記の作成・編集時は各食事欄の「よく食べるもの」から、全期間でその食事の上位5品を選んで追記できます。
 
 ## 食事の写真を残す
 
@@ -131,7 +142,7 @@ log-app/
 - `log-app/src/features/diary/DiaryPage.tsx`: 日記の入力、タグ、箇条書きメモ、習慣チェックを担当します。
 - `log-app/src/features/ai/AiSettingsPage.tsx`: OpenAI APIキーと使用モデルの設定を担当します。
 - `log-app/src/features/history/HistoryPage.tsx`: 日記の検索、編集、削除を担当します。
-- `log-app/src/features/reports/ReportsPage.tsx`: 習慣達成率のレポートを担当します。
+- `log-app/src/features/reports/ReportsPage.tsx`: 料理の記録回数と習慣達成率のレポートを担当します。
 - `log-app/src/features/tags/TagsPage.tsx`: 固定タグと習慣項目の管理を担当します。
 - `log-app/src/features/todos/TodoPage.tsx`: ToDo の追加、更新、削除を担当します。
 - `log-app/electron/main.ts`: SQLite 初期化と Electron IPC を担当します。

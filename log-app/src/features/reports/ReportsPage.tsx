@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FeaturePageProps } from '../../shared/types'
+import { FoodReport } from './FoodReport'
 
 type HabitAchievementReport = {
   id: number
@@ -12,6 +13,7 @@ type HabitAchievementReport = {
 export function ReportsPage({ isActive }: FeaturePageProps) {
   const [habitReports, setHabitReports] = useState<HabitAchievementReport[]>([])
   const [habitReportMessage, setHabitReportMessage] = useState('')
+  const [revision, setRevision] = useState(0)
   const [isLoadingReports, setIsLoadingReports] = useState(false)
 
   const loadHabitReports = useCallback(async () => {
@@ -47,11 +49,16 @@ export function ReportsPage({ isActive }: FeaturePageProps) {
           className="secondary-button"
           type="button"
           disabled={isLoadingReports}
-          onClick={() => void loadHabitReports()}
+          onClick={() => {
+            setRevision((current) => current + 1)
+            void loadHabitReports()
+          }}
         >
           {isLoadingReports ? '読み込み中...' : '更新'}
         </button>
       </div>
+
+      <FoodReport isActive={isActive} revision={revision} />
 
       <section className="habit-report-section">
         <h3>習慣達成率</h3>

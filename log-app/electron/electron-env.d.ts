@@ -165,6 +165,10 @@ interface Window {
     getMealPhotos(entryId: number): Promise<DiaryMealPhotos>
     listEntries(filters?: EntrySearchFilters): Promise<EntryHistoryItem[]>
     listEntryTags(): Promise<string[]>
+    listFrequentFoods(
+      filter: import('../src/shared/foodFrequency').FoodFilter,
+      days: import('../src/shared/foodFrequency').FoodPeriod,
+    ): Promise<import('../src/shared/foodFrequency').FrequentFood[]>
     listHabitAchievementReports(): Promise<HabitAchievementReportItem[]>
     listSettings(): Promise<SettingsData>
     listTodos(): Promise<TodoItem[]>
