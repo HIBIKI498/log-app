@@ -217,7 +217,7 @@ export function AiSettingsPage({ isActive }: FeaturePageProps) {
           <ul>
             <li>APIキーはこの端末内で暗号化して保存します。</li>
             <li>AIアシスト実行時に日記の入力内容を送信します。食事の写真は送信しません。</li>
-            <li>AIの提案は確認してから反映し、日記へ自動保存しません。</li>
+            <li>AIの提案は「本文に反映」を選ぶと下書きに保存されます。</li>
           </ul>
         </aside>
       </div>

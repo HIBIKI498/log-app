@@ -1,9 +1,11 @@
-import { type FocusEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type FocusEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   createInitialBulletPointLine,
   insertBulletPointLine,
 } from '../../shared/bulletPoints'
 import { getIsoWeekday, getTodayString } from '../../shared/date'
+import { DeleteConfirmationModal } from '../../shared/DeleteConfirmationModal'
+import type { DiaryDraftResult } from '../../shared/diaryDraft'
 import { collectEventNotes, createEventDraft } from '../../shared/eventNotes'
 import { WEEKDAYS } from '../../shared/habits'
 import {
@@ -25,6 +27,8 @@ import {
   type WellbeingScore,
 } from '../../shared/wellbeing'
 import { AiDraftPreviewModal } from './AiDraftPreviewModal'
+import { DiaryDraftHeader } from './DiaryDraftHeader'
+import { useDiaryAutosave } from './useDiaryAutosave'
 import { EventNotesEditor } from './EventNotesEditor'
 import { MealEditor } from './Meals'
 import type { MealPhotoDraft } from './mealPhoto'
@@ -44,23 +48,92 @@ type AiDraftPreview = {
   mode: 'generate' | 'rewrite'
 }
 
-export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPageProps) {
-  const [date, setDate] = useState(getTodayString)
-  const [title, setTitle] = useState('')
-  const [tags, setTags] = useState('')
-  const [content, setContent] = useState('')
+type DiarySelection = {
+  date?: string
+  message: string
+  request: DiaryDateRequest | null
+}
+
+export function DiaryPage(props: DiaryPageProps) {
+  const { isActive, requestedDate } = props
+  const [selection, setSelection] = useState<DiarySelection | null>(null)
+  const [initial, setInitial] = useState<DiaryDraftResult | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  const openDate = useCallback((date?: string, message = '') => {
+    setInitial(null)
+    setFailed(false)
+    setSelection({ date, message, request: requestedDate })
+  }, [requestedDate])
+
+  useEffect(() => {
+    if (isActive && !selection) openDate(requestedDate?.date)
+  }, [isActive, selection, openDate, requestedDate])
+
+  useEffect(() => {
+    if (!selection) return
+    let cancelled = false
+    window.logApp.loadDiaryDraft(selection.date)
+      .then((result) => {
+        if (!cancelled) setInitial(result)
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
+    return () => { cancelled = true }
+  }, [selection])
+
+  // 復元前に空のフォームを自動保存しない。
+  if (!initial || !selection) {
+    return (
+      <section className="log-form" hidden={!isActive}>
+        {failed ? (
+          <>
+            <p role="alert">下書きを読み込めませんでした。</p>
+            <button type="button" onClick={() => openDate(selection?.date, selection?.message)}>
+              再読み込み
+            </button>
+          </>
+        ) : <p role="status">下書きを読み込んでいます…</p>}
+      </section>
+    )
+  }
+
+  return <DiaryEditor {...props} initial={initial} selection={selection} openDate={openDate} />
+}
+
+type DiaryEditorProps = DiaryPageProps & {
+  initial: DiaryDraftResult
+  selection: DiarySelection
+  openDate: (date: string, message?: string) => void
+}
+
+function DiaryEditor({
+  isActive, onOpenAiSettings, requestedDate, initial, selection, openDate,
+}: DiaryEditorProps) {
+  const { date, data } = initial
+  const [title, setTitle] = useState(data?.title ?? '')
+  const [tags, setTags] = useState(data?.tags ?? '')
+  const [content, setContent] = useState(data?.content ?? '')
   const contentRef = useRef<HTMLTextAreaElement>(null)
-  const [eventDrafts, setEventDrafts] = useState(() => [createEventDraft()])
-  const [bulletPoints, setBulletPoints] = useState('')
-  const [meals, setMeals] = useState({ breakfast: '', lunch: '', dinner: '' })
-  const [photoDraft, setPhotoDraft] = useState<MealPhotoDraft>({ changes: {} })
-  const [moodScore, setMoodScore] = useState<WellbeingScore | null>(null)
-  const [conditionScore, setConditionScore] = useState<WellbeingScore | null>(null)
-  const [habitChecks, setHabitChecks] = useState<Record<number, boolean>>({})
+  const [eventDrafts, setEventDrafts] = useState(() => (
+    data?.eventNotes.length ? data.eventNotes.map(createEventDraft) : [createEventDraft()]
+  ))
+  const [bulletPoints, setBulletPoints] = useState(data?.bulletPoints ?? '')
+  const [meals, setMeals] = useState(data?.meals ?? { breakfast: '', lunch: '', dinner: '' })
+  const [photoDraft, setPhotoDraft] = useState<MealPhotoDraft>({ changes: initial.photos })
+  const [moodScore, setMoodScore] = useState<WellbeingScore | null>(data?.moodScore ?? null)
+  const [conditionScore, setConditionScore] = useState<WellbeingScore | null>(data?.conditionScore ?? null)
+  const [habitChecks, setHabitChecks] = useState<Record<number, boolean>>(() =>
+    Object.fromEntries((data?.checkedHabitIds ?? []).map((id) => [id, true])),
+  )
   const [isSaving, setIsSaving] = useState(false)
+  const [isSwitching, setIsSwitching] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
   const [message, setMessage] = useState('')
+  const [savedMessage, setSavedMessage] = useState(selection.message)
   const [fixedTags, setFixedTags] = useState<FixedTagSetting[]>([])
-  const [selectedFixedTagIds, setSelectedFixedTagIds] = useState<number[]>([])
+  const [selectedFixedTagIds, setSelectedFixedTagIds] = useState<number[]>(data?.selectedFixedTagIds ?? [])
   const [habitSettings, setHabitSettings] = useState<HabitSetting[]>([])
   const [openSettingsModal, setOpenSettingsModal] = useState<OpenSettingsModal | null>(null)
   const [aiSettings, setAiSettings] = useState<AiSettingsSummary | null>(null)
@@ -68,6 +141,28 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
   const [aiMessage, setAiMessage] = useState('')
   const [aiDraftPreview, setAiDraftPreview] = useState<AiDraftPreview | null>(null)
   const isAiWorking = aiWorkingMode !== null
+
+  const busy = isSaving || isSwitching || isAiWorking || Boolean(photoDraft.reading)
+  const formRef = useRef<HTMLFormElement>(null)
+  const { status, updatedAt, hasContent, flush, discard } = useDiaryAutosave(initial, {
+    title, content, tags, selectedFixedTagIds, bulletPoints, meals, moodScore, conditionScore,
+    eventNotes: collectEventNotes(eventDrafts),
+    checkedHabitIds: Object.keys(habitChecks).map(Number).filter((id) => habitChecks[id]),
+  }, photoDraft, isActive)
+
+  useEffect(() => {
+    if (!savedMessage) return
+    if (status === 'pending' || message) {
+      setSavedMessage('')
+      return
+    }
+    const timeout = window.setTimeout(() => setSavedMessage(''), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [savedMessage, status, message])
+
+  useLayoutEffect(() => {
+    if (formRef.current) formRef.current.inert = isSaving || isSwitching
+  }, [isSaving, isSwitching])
 
   const selectedDateWeekday = getIsoWeekday(date)
   const scheduledHabitSettings = habitSettings.filter((habit) =>
@@ -115,14 +210,22 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
     }
   }, [isActive, loadAiSettings, loadDiarySettings])
 
-  useEffect(() => {
-    if (!requestedDate) {
-      return
+  const switchDate = useCallback(async (next: string) => {
+    if (busy || !next || date === next) return
+    setIsSwitching(true)
+    if (await flush()) {
+      openDate(next)
+    } else {
+      setIsSwitching(false)
     }
+  }, [busy, date, flush, openDate])
 
-    setDate(requestedDate.date)
-    setMessage(`${requestedDate.date}の日記を入力できます。`)
-  }, [requestedDate])
+  const handledRequest = useRef(selection.request)
+  useEffect(() => {
+    if (busy || !requestedDate || handledRequest.current === requestedDate) return
+    handledRequest.current = requestedDate
+    void switchDate(requestedDate.date)
+  }, [busy, requestedDate, switchDate])
 
   const getMergedTags = () => {
     const customTags = tags
@@ -136,21 +239,15 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
     return [...new Set([...selectedFixedTags, ...customTags])]
   }
 
-  const resetDiaryForm = () => {
-    setDate(getTodayString())
-    setTitle('')
-    setTags('')
-    setContent('')
-    setEventDrafts([createEventDraft()])
-    setBulletPoints('')
-    setMeals({ breakfast: '', lunch: '', dinner: '' })
-    setPhotoDraft({ changes: {} })
-    setMoodScore(null)
-    setConditionScore(null)
-    setSelectedFixedTagIds([])
-    setHabitChecks(Object.fromEntries(habitSettings.map((habit) => [habit.id, false])))
-    setAiDraftPreview(null)
-    setAiMessage('')
+  const handleClear = async () => {
+    setIsSwitching(true)
+    if (await discard()) {
+      openDate(getTodayString())
+    } else {
+      setIsSwitching(false)
+      setConfirmClear(false)
+      setMessage('下書きを削除できませんでした。入力内容は残っています。')
+    }
   }
 
   const handleBulletPointsKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -230,7 +327,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
   }
 
   const handleSave = async () => {
-    if (photoDraft.reading || isSaving || isAiWorking) return
+    if (busy) return
     const mergedTags = getMergedTags()
 
     if (!date) {
@@ -242,6 +339,10 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
     setMessage('')
 
     try {
+      if (!(await flush())) {
+        setMessage('下書きを保存できませんでした。もう一度お試しください。')
+        return
+      }
       const result = await window.logApp.saveEntry({
         date,
         title,
@@ -259,10 +360,10 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
         })),
       })
 
-      setMessage(
-        `保存しました。ID: ${result.id} / タグ: ${result.tagCount}件 / 習慣: ${result.habitLogCount}件`,
+      openDate(
+        getTodayString(),
+        `${date} の日記を保存しました。ID ${result.id} · タグ ${result.tagCount}件 · 習慣 ${result.habitLogCount}件`,
       )
-      resetDiaryForm()
     } catch (error) {
       console.error('日記の保存に失敗しました:', error)
       setMessage('保存に失敗しました。SQLite の接続状態を確認してください。')
@@ -273,6 +374,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
 
   return (
     <form
+      ref={formRef}
       className="log-form"
       hidden={!isActive}
       onSubmit={(event) => {
@@ -286,12 +388,16 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
         void handleSave()
       }}
     >
-      <h2>今日の日記</h2>
-
-      <label className="field">
-        <span>日付</span>
-        <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-      </label>
+      {savedMessage && <p role="status" className="save-message">{savedMessage}</p>}
+      <DiaryDraftHeader
+        date={date}
+        dates={initial.dates}
+        status={photoDraft.reading ? 'reading' : status}
+        updatedAt={updatedAt}
+        onRetry={flush}
+        onSwitchDate={switchDate}
+        disabled={busy}
+      />
 
       <label className="field">
         <span>タイトル</span>
@@ -461,7 +567,7 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
           </button>
         </div>
         <p className="ai-assist-notice">
-          食事の写真を除く日記の入力内容をOpenAI APIへ送信します。提案は確認後に反映され、自動保存されません。
+          食事の写真を除く日記の入力内容をOpenAI APIへ送信します。提案は「本文に反映」を選ぶと下書きに保存されます。
         </p>
         {aiMessage ? <p className="ai-assist-message" role="status">{aiMessage}</p> : null}
       </section>
@@ -501,22 +607,33 @@ export function DiaryPage({ isActive, onOpenAiSettings, requestedDate }: DiaryPa
       </section>
 
       <div className="form-actions">
-        <button type="submit" disabled={isSaving || isAiWorking || Boolean(photoDraft.reading)}>
+        <button type="submit" disabled={busy}>
           {isSaving ? '保存中...' : photoDraft.reading ? '写真を準備中…' : '保存する'}
         </button>
         <button
           className="secondary-button"
           type="button"
-          disabled={isSaving || isAiWorking || Boolean(photoDraft.reading)}
+          disabled={busy}
           onClick={() => {
-            resetDiaryForm()
-            setMessage('')
+            if (hasContent || updatedAt || status === 'pending') setConfirmClear(true)
+            else openDate(getTodayString())
           }}
         >
           クリア
         </button>
-        {message ? <p className="save-message">{message}</p> : null}
+        {message && <p role="alert" className="save-message">{message}</p>}
       </div>
+
+      {confirmClear && (
+        <DeleteConfirmationModal
+          title="下書きを破棄しますか？"
+          description={`${date} の入力内容と下書きの写真を削除します。保存済みの日記は残ります。`}
+          confirmLabel="下書きを破棄"
+          isDeleting={isSwitching}
+          onCancel={() => setConfirmClear(false)}
+          onConfirm={() => void handleClear()}
+        />
+      )}
 
       {openSettingsModal ? (
         <SettingsModal

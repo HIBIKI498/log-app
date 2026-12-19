@@ -1,0 +1,42 @@
+.diary-draft-heading,
+.diary-draft-dates,
+.diary-draft-status,
+.diary-draft-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.diary-draft-heading {
+  justify-content: space-between;
+}
+
+.diary-draft-status,
+.diary-draft-error {
+  font-size: 13px;
+  color: var(--primer-fg-muted);
+}
+
+.diary-draft-status svg {
+  color: var(--primer-success-fg);
+}
+
+.diary-draft-error {
+  color: var(--primer-danger-fg);
+}
+
+.diary-draft-dates {
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.diary-draft-dates .field {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+
+.diary-draft-dates .field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}

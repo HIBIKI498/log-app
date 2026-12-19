@@ -150,6 +150,9 @@ type TodoItem = Omit<TodoInput, 'dueDate'> & {
 
 interface Window {
   logApp: {
+    loadDiaryDraft(date?: string): Promise<import('../src/shared/diaryDraft').DiaryDraftResult>
+    saveDiaryDraft(input: import('../src/shared/diaryDraft').DiaryDraftWrite): Promise<string | null>
+    flushDiaryDraft(input: import('../src/shared/diaryDraft').DiaryDraftWrite): boolean
     deleteAiSettings(): Promise<AiSettingsSummary>
     generateDiaryDraft(input: AiDiaryInput): Promise<AiDiaryDraft>
     getAiSettings(): Promise<AiSettingsSummary>

@@ -7,6 +7,8 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import path from 'node:path'
+import type { DiaryDraftWrite } from '../src/shared/diaryDraft'
+import { createDraftTables, readDiaryDraft, writeDiaryDraft } from './diaryDrafts'
 import type { EventNote } from '../src/shared/eventNotes'
 import { rankFoods, type FoodFilter, type FoodPeriod } from '../src/shared/foodFrequency'
 import {
@@ -228,7 +230,7 @@ type SqliteResult = {
 }
 
 class SqliteConnection {
-  private readonly database: DatabaseSync
+  readonly database: DatabaseSync
 
   constructor(databasePath: string) {
     this.database = new DatabaseSync(databasePath)
@@ -549,6 +551,8 @@ async function dropTablesOutsideCurrentSchema(connection: SqliteConnection) {
     'entries',
     'entry_event_notes',
     'entry_meal_photos',
+    'diary_drafts',
+    'diary_draft_photos',
     'tags',
     'entry_tags',
     'habits',
@@ -609,6 +613,8 @@ async function ensureDatabaseSchema() {
     await migrateAwayRecordFeature(connection, databasePath, entryColumns, tagColumns)
     await normalizeEntriesSchema(connection, entryColumns)
     await normalizeTagsSchema(connection, tagColumns)
+
+    createDraftTables(connection.database)
 
     // 既存の日記と箇条書きはそのままに、出来事がある日記だけに配列を保存する。
     await connection.execute(`
@@ -807,6 +813,22 @@ async function saveEventNotes(connection: SqliteConnection, entryId: number, not
   )
 }
 
+function decodeMealPhoto(photo: string) {
+  if (typeof photo !== 'string' || !photo.startsWith(PHOTO_PREFIX)
+    || photo.length > PHOTO_PREFIX.length + Math.ceil(PHOTO_MAX_BYTES / 3) * 4) {
+    throw new Error('食事写真の形式またはサイズを確認してください。')
+  }
+  const bytes = Buffer.from(photo.slice(PHOTO_PREFIX.length), 'base64')
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw new Error('食事写真がJPEG形式ではありません。')
+  }
+  const { width, height } = nativeImage.createFromBuffer(bytes).getSize()
+  if (!width || !height || Math.max(width, height) > PHOTO_MAX_EDGE) {
+    throw new Error('食事写真のサイズが不正です。')
+  }
+  return bytes
+}
+
 async function saveMealPhotos(connection: SqliteConnection, entryId: number, changes: MealPhotos = {}) {
   for (const meal of MEAL_KEYS) {
     const photo = changes[meal]
@@ -816,18 +838,7 @@ async function saveMealPhotos(connection: SqliteConnection, entryId: number, cha
       continue
     }
 
-    if (typeof photo !== 'string' || !photo.startsWith(PHOTO_PREFIX)
-      || photo.length > PHOTO_PREFIX.length + Math.ceil(PHOTO_MAX_BYTES / 3) * 4) {
-      throw new Error('食事写真の形式またはサイズを確認してください。')
-    }
-    const bytes = Buffer.from(photo.slice(PHOTO_PREFIX.length), 'base64')
-    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
-      throw new Error('食事写真がJPEG形式ではありません。')
-    }
-    const { width, height } = nativeImage.createFromBuffer(bytes).getSize()
-    if (!width || !height || Math.max(width, height) > PHOTO_MAX_EDGE) {
-      throw new Error('食事写真のサイズが不正です。')
-    }
+    const bytes = decodeMealPhoto(photo)
 
     await connection.execute(
       `INSERT INTO entry_meal_photos (entry_id, meal, jpeg) VALUES (?, ?, ?)
@@ -837,7 +848,20 @@ async function saveMealPhotos(connection: SqliteConnection, entryId: number, cha
   }
 }
 
-function assertTrustedIpcSender(event: IpcMainInvokeEvent) {
+function withDraftDatabase<T>(operation: (db: DatabaseSync) => T) {
+  const connection = createDatabaseConnection()
+  try {
+    return operation(connection.database)
+  } finally {
+    void connection.end()
+  }
+}
+
+function saveDiaryDraft(input: DiaryDraftWrite) {
+  return withDraftDatabase((db) => writeDiaryDraft(db, input, decodeMealPhoto))
+}
+
+function assertTrustedIpcSender(event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>) {
   if (
     !win
     || event.sender !== win.webContents
@@ -859,6 +883,22 @@ function registerTrustedIpcHandler<Args extends unknown[], Result>(
 
 // Renderer から呼び出す保存処理を IPC として登録する。
 function registerIpcHandlers() {
+  registerTrustedIpcHandler('drafts:load', (_event, date?: string) => (
+    withDraftDatabase((db) => readDiaryDraft(db, date))
+  ))
+  registerTrustedIpcHandler('drafts:save', (_event, input: DiaryDraftWrite) => saveDiaryDraft(input))
+
+  // ウィンドウが閉じる直前だけ、未反映の入力の書き込み完了を待つ。
+  ipcMain.on('drafts:flush', (event, input: DiaryDraftWrite) => {
+    try {
+      assertTrustedIpcSender(event)
+      saveDiaryDraft(input)
+      event.returnValue = true
+    } catch {
+      event.returnValue = false
+    }
+  })
+
   registerTrustedIpcHandler('ai:get-settings', () => getAiSettingsSummary())
 
   registerTrustedIpcHandler('ai:save-settings', (_event, input: AiSettingsInput) => (
@@ -1547,6 +1587,8 @@ function registerIpcHandlers() {
         habitLogIds.push(habitLogId)
       }
 
+      // 日記と関連データの保存がすべて成功した場合だけ、同じ日の下書きを消す。
+      await connection.execute('DELETE FROM diary_drafts WHERE log_date = ?', [entry.date])
       await connection.commit()
 
       return {
@@ -1578,6 +1620,20 @@ function createWindow() {
   })
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // 写真の準備中や下書きの書き込み失敗時に限り、終了前に確認する。
+  win.webContents.on('will-prevent-unload', (event) => {
+    if (!win) return
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      message: '下書きに保存できていない内容があります。',
+      detail: '写真の準備中、または下書きの保存に失敗しています。このまま閉じると未保存の変更が失われます。',
+      buttons: ['入力に戻る', '保存せず閉じる'],
+      defaultId: 0,
+      cancelId: 0,
+    })
+    if (choice === 1) event.preventDefault()
+  })
+
   win.webContents.on('will-navigate', (event) => {
     event.preventDefault()
   })

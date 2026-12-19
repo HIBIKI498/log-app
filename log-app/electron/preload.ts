@@ -1,4 +1,5 @@
 import { ipcRenderer, contextBridge } from 'electron'
+import type { DiaryDraftResult, DiaryDraftWrite } from '../src/shared/diaryDraft'
 import type { EventNote } from '../src/shared/eventNotes'
 import type { FoodFilter, FoodPeriod, FrequentFood } from '../src/shared/foodFrequency'
 
@@ -135,6 +136,15 @@ type TodoItem = Omit<TodoInput, 'dueDate'> & {
 }
 
 contextBridge.exposeInMainWorld('logApp', {
+  loadDiaryDraft(date?: string) {
+    return ipcRenderer.invoke('drafts:load', date) as Promise<DiaryDraftResult>
+  },
+  saveDiaryDraft(input: DiaryDraftWrite) {
+    return ipcRenderer.invoke('drafts:save', input) as Promise<string | null>
+  },
+  flushDiaryDraft(input: DiaryDraftWrite) {
+    return ipcRenderer.sendSync('drafts:flush', input) as boolean
+  },
   deleteAiSettings() {
     return ipcRenderer.invoke('ai:delete-settings') as Promise<AiSettingsSummary>
   },
