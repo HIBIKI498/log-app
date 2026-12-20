@@ -75,7 +75,10 @@ function createDiaryPayload(input: AiDiaryInput) {
       currentTitle: input.title.trim(),
       currentContent: input.content.trim(),
       bulletPoints: input.bulletPoints.trim(),
-      eventNotes: input.eventNotes,
+      // 参照用のクイックメモIDなど、端末内の管理情報は送信しない。
+      eventNotes: input.eventNotes.map(({ what, when, where, who, why, how }) => (
+        { what, when, where, who, why, how }
+      )),
       tags: input.tags.map((tag) => tag.trim()).filter(Boolean).slice(0, 50),
       meals: {
         breakfast: input.breakfast.trim(),

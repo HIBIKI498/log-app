@@ -1,12 +1,12 @@
 # log-app の概要・構成・機能一覧
 
-2026年12月17日確認 ｜ `AI導入` ブランチに「よく食べるもの」を追加 ｜ [package.json](../log-app/package.json) のバージョンは `1.0.7`
+2026年12月20日確認 ｜ `AI導入` ブランチにクイックメモを追加 ｜ [package.json](../log-app/package.json) のバージョンは `1.0.7`
 
 **log-app は、やることの管理と一日の振り返りを同じ端末で行えるデスクトップアプリです。** 起動すると未完了の ToDo が期限順に並びます。日記には出来事や食事、気分、体調のほか、曜日ごとに設定した習慣の達成状況を記録できます。記録は端末内に保存され、AI を設定しなくても基本機能を使えます。
 
 ## 1. 画面と機能
 
-上部の6つのタブで画面を切り替えます。各画面名から実装を開けます。
+上部の6つのタブで画面を切り替えます。どのタブでも「＋ クイックメモ」から時刻付きのメモを追加できます。各画面名から実装を開けます。
 
 | 画面 | できること |
 | --- | --- |
@@ -35,6 +35,14 @@
 ### 食事の写真を残す
 
 [食事欄](../log-app/src/features/diary/Meals.tsx)では、朝食・昼食・夕食に各1枚まで写真を追加できます。ファイル選択、ドロップ、貼り付けに対応しています。写真だけでも保存でき、「履歴」→「詳細」で拡大し、「編集」で差し替えたり外したりできます。画像は[端末内で変換](../log-app/src/features/diary/mealPhoto.ts)し、長辺最大1,920pxのJPEGとして日記と一緒に保存します。
+
+### クイックメモを日記に取り込む
+
+[クイックメモ](../log-app/src/features/quickMemos/QuickMemoDialog.tsx)を `Ctrl + Shift + M` で開き、`Enter` で追加します。日付ごとに時刻順で並び、時刻や内容の修正・削除もできます。
+
+「この日の日記を開く」から[使いたいメモを選び](../log-app/src/features/quickMemos/DiaryQuickMemos.tsx)、「出来事メモに取り込む」で5W1Hの時刻と出来事にコピーします。その下書きに取り込んだメモは再選択できません。取り込み後も元のメモと日記を別々に編集できます。
+
+[テスト用のメモを追加した画面例](quick-memos.png)
 
 ### 出来事メモから日記を書く
 
@@ -67,7 +75,7 @@
 | --- | --- | --- |
 | 画面と状態 | [main.tsx](../log-app/src/main.tsx)、[App.tsx](../log-app/src/App.tsx)、[features/](../log-app/src/features/) | React 18 と TypeScript。各画面は表示・非表示で切り替え、画面ごとに入力状態とデータ取得を管理。 |
 | 共通部品と外観 | [shared/](../log-app/src/shared/)、[index.css](../log-app/src/index.css)、[primer-theme.css](../log-app/src/primer-theme.css) | 設定・削除確認ダイアログ、日付や曜日、気分・体調、入力補助を共通化。GitHub Primer を参考にした CSS を適用。 |
-| 画面と端末の連携 | [preload.ts](../log-app/electron/preload.ts)、[electron-env.d.ts](../log-app/electron/electron-env.d.ts) | `window.logApp` に28個の操作を公開。画面から Electron のメインプロセスに処理を依頼する仕組み（IPC）とその型定義。 |
+| 画面と端末の連携 | [preload.ts](../log-app/electron/preload.ts)、[electron-env.d.ts](../log-app/electron/electron-env.d.ts) | `window.logApp` に31個の操作を公開。画面から Electron のメインプロセスに処理を依頼する仕組み（IPC）とその型定義。 |
 | アプリ本体とデータ管理 | [electron/main.ts](../log-app/electron/main.ts) | Electron 43。ウィンドウ作成、IPC の受付、SQLite の初期化・移行・読み書き・集計、アプリの更新確認を担当。 |
 | AI 連携 | [aiSettings.ts](../log-app/electron/ai/aiSettings.ts)、[openAiDiary.ts](../log-app/electron/ai/openAiDiary.ts) | API キーの暗号化・保存、モデル設定、接続テスト、OpenAI Responses API の呼び出し、Zod による出力形式の検証。 |
 | ビルドと配布 | [vite.config.ts](../log-app/vite.config.ts)、[electron-builder.json5](../log-app/electron-builder.json5) | Vite 8 で画面と Electron のコードをビルドし、electron-builder で配布用にパッケージ化。 |
@@ -78,24 +86,25 @@
 React の各画面
   └─ window.logApp（preload.ts）
        └─ IPC → Electron メインプロセス（main.ts）
-            ├─ 日記・下書き・タグ・習慣・ToDo → 端末内の SQLite
+            ├─ 日記・下書き・クイックメモ・タグ・習慣・ToDo → 端末内の SQLite
             ├─ AI 設定 → 端末内の ai-settings.json
             └─ AI 接続テスト・日記作成・修正 → OpenAI API
 
 インストーラー版の起動時 → GitHub Releases で更新を確認
 ```
 
-### SQLite の11テーブル
+### SQLite の12テーブル
 
 Electron 内蔵の `node:sqlite` を使用します。標準の保存先は Electron の `userData` 配下の `log-app.db` で、`SQLITE_DB_PATH` で変更できます。
 
 | テーブル | 保存内容と関連 |
 | --- | --- |
 | `entries` | 日記の本体。日付、タイトル、本文、メモ、3食、気分、体調などを1件ずつ保存。 |
+| `quick_memos` | [クイックメモ](../log-app/electron/quickMemos.ts)の日付、時刻、内容を保存。日記や下書きから独立。 |
 | `diary_drafts` | [下書き](../log-app/electron/diaryDrafts.ts)の入力内容を日付ごとに JSON で保存。最終更新日時も記録。 |
 | `diary_draft_photos` | 下書きの日付・食事区分ごとに JPEG を1枚保存。下書きの削除時に連動して削除。 |
 | `entry_meal_photos` | 日記IDと食事区分ごとにJPEGを1枚保存。履歴一覧は写真の有無だけを取得し、詳細・編集時に画像を読み込みます。日記を削除すると写真も削除されます。 |
-| `entry_event_notes` | 日記ごとの出来事メモを入力順の JSON 配列として保存。空欄のみの出来事は除外し、日記の削除時に連動して削除。 |
+| `entry_event_notes` | 日記ごとの出来事メモを入力順の JSON 配列として保存。クイックメモから取り込んだ出来事には元のメモIDも記録します。空欄のみの出来事は除外し、日記の削除時に連動して削除。 |
 | `tags` | タグ名と固定状態。固定タグと自由入力タグで共用。 |
 | `entry_tags` | 日記とタグを多対多で結ぶ対応表。 |
 | `habits` | 習慣名。 |
@@ -106,15 +115,15 @@ Electron 内蔵の `node:sqlite` を使用します。標準の保存先は Elec
 ### 端末内の保存と外部通信
 
 - 日記などの SQLite ファイルは暗号化されません。OpenAI API キーは Electron の `safeStorage` で暗号化し、`userData/ai-settings.json` にモデル名とともに保存します。
-- AI による作成・修正では、入力中の日付、タイトル、本文、出来事メモ、箇条書きメモ、タグ、食事、気分、体調を OpenAI API に送ります。食事の写真、習慣チェック、ToDo、過去の日記一覧は送信対象に含まれません。接続テストは選択モデルの情報を取得します。
+- AI による作成・修正では、入力中の日付、タイトル、本文、出来事メモ、箇条書きメモ、タグ、食事、気分、体調を OpenAI API に送ります。クイックメモの「AIで日記を作成」では選んだメモの時刻と内容も送ります。食事の写真、習慣チェック、ToDo、メモの管理ID、過去の日記一覧は送信対象に含まれません。接続テストは選択モデルの情報を取得します。
 - 旧「記録」機能を含むデータベースの移行時にはバックアップを作成します。通常利用向けのバックアップ・復元画面はありません。
-- **データベースを拡張する際の注意**　起動時に [dropTablesOutsideCurrentSchema](../log-app/electron/main.ts#L549) が上記11個に含まれないユーザー定義テーブルを削除します。同じデータベースを旧版で開くと、その版が対応していない下書きや食事写真、出来事メモのテーブルが削除されます。
+- **データベースを拡張する際の注意**　起動時に [dropTablesOutsideCurrentSchema](../log-app/electron/main.ts#L551) が上記12個に含まれないユーザー定義テーブルを削除します。同じデータベースを旧版で開くと、その版が対応していないクイックメモや下書き、食事写真、出来事メモのテーブルが削除されます。
 
 ## 4. 開発・配布・確認範囲
 
 - [開発手順](../README.md)に従い、`log-app/` で依存関係を導入し、`npm run dev` で起動します。[CI](../.github/workflows/ci.yml) は Windows と Node.js 22 で依存関係の監査、Lint、型チェック、Vite ビルドを実行します。
 - [リリース処理](../.github/workflows/release.yml) は Windows x64 用のインストーラー版とポータブル版を作成し、パッケージ版の SQLite 読み書きを確認します。[配布手順](../log-app/DEPLOYMENT.md)ではインストーラー版が自動更新、ポータブル版は手動差し替えです。macOS・Linux 用のビルド設定もありますが、現行の配布ワークフローは Windows が対象です。
-- 型チェック、Lint、Vite ビルドを実行しました。日記・タグ・習慣・ToDo の主要な保存処理、履歴の件数上限、達成率はメモリ上の SQLite で確認しました。出来事メモはテスト用のデータベースを使い、Electron の画面で入力、本文への追記、保存、検索、編集、削除を確認しました。食事写真は追加・差し替え・削除、写真単独での保存、再起動後の表示を確認しました。下書きは入力直後の終了・再起動、日付ごとの切り替え、保存失敗時の保持、確定と破棄をテスト用のデータベースで確認しました。OpenAI API への接続と配布版の更新は未検証です。
+- 型チェック、Lint、Vite ビルドを実行しました。日記・タグ・習慣・ToDo の主要な保存処理、履歴の件数上限、達成率はメモリ上の SQLite で確認しました。出来事メモはテスト用のデータベースを使い、Electron の画面で入力、本文への追記、保存、検索、編集、削除を確認しました。食事写真は追加・差し替え・削除、写真単独での保存、再起動後の表示を確認しました。下書きは入力直後の終了・再起動、日付ごとの切り替え、保存失敗時の保持、確定と破棄をテスト用のデータベースで確認しました。クイックメモは時刻付きの追加・編集・削除、日付別の取り込みと再起動後の復元を確認し、AIでの作成はテスト用の応答で確認しました。OpenAI API への接続と配布版の更新は未検証です。
 
 ## 5. 改善候補
 

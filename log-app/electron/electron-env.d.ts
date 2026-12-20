@@ -150,6 +150,9 @@ type TodoItem = Omit<TodoInput, 'dueDate'> & {
 
 interface Window {
   logApp: {
+    listQuickMemos(date: string): Promise<import('../src/shared/quickMemos').QuickMemoList>
+    saveQuickMemo(input: import('../src/shared/quickMemos').QuickMemoInput): Promise<number>
+    deleteQuickMemo(id: number): Promise<void>
     loadDiaryDraft(date?: string): Promise<import('../src/shared/diaryDraft').DiaryDraftResult>
     saveDiaryDraft(input: import('../src/shared/diaryDraft').DiaryDraftWrite): Promise<string | null>
     flushDiaryDraft(input: import('../src/shared/diaryDraft').DiaryDraftWrite): boolean

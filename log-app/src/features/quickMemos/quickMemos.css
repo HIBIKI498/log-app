@@ -1,0 +1,275 @@
+.quick-memo-trigger,
+.quick-memo-dialog button,
+.diary-quick-memos button {
+  cursor: pointer;
+}
+
+.quick-memo-trigger,
+.memo-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid rgb(27 31 36 / 15%);
+  border-radius: 6px;
+  color: white;
+  background: var(--primer-accent-emphasis);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.quick-memo-trigger {
+  margin-left: auto;
+}
+
+.quick-memo-trigger:hover,
+.memo-primary:hover {
+  background: #0860ca;
+}
+
+.quick-memo-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  color: var(--primer-fg-default);
+  background: var(--primer-canvas-default);
+  border: 1px solid var(--primer-border-default);
+  border-radius: 12px;
+  box-shadow: 0 12px 44px rgb(31 35 40 / 22%);
+  font-size: 14px;
+}
+
+.quick-memo-dialog::backdrop {
+  background: rgb(31 35 40 / 42%);
+}
+
+.quick-memo-dialog[open],
+.diary-quick-memos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.memo-heading,
+.memo-date,
+.memo-edit-time,
+.memo-toolbar,
+.memo-footer,
+.memo-row-actions,
+.memo-delete-check,
+.memo-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.memo-heading,
+.memo-footer {
+  justify-content: space-between;
+}
+
+.memo-heading h2,
+.memo-heading h3 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.memo-heading h2 {
+  font-size: 19px;
+}
+
+.memo-heading h3 span {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primer-fg-muted);
+}
+
+.memo-heading .memo-close,
+.memo-row-actions button {
+  color: var(--primer-fg-muted);
+  background: transparent;
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 4px 6px;
+}
+
+.memo-heading .memo-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 23px;
+  line-height: 1;
+}
+
+.memo-heading .memo-close:hover,
+.memo-row-actions button:hover {
+  background: var(--primer-canvas-inset);
+  color: var(--primer-fg-default);
+}
+
+.memo-row-actions {
+  gap: 2px;
+}
+
+.quick-memo-dialog button.memo-delete:hover,
+.memo-delete-check button.memo-delete,
+.memo-error {
+  color: var(--primer-danger-fg);
+}
+
+.quick-memo-dialog button:disabled,
+.diary-quick-memos button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.quick-memo-dialog :is(input, textarea, select) {
+  min-height: 34px;
+  min-width: 0;
+  border: 1px solid var(--primer-border-default);
+  border-radius: 6px;
+  color: var(--primer-fg-default);
+  background: var(--primer-canvas-default);
+  padding: 5px 10px;
+}
+
+.memo-compose {
+  display: grid;
+  gap: 10px;
+}
+
+.memo-compose textarea {
+  line-height: 1.6;
+  font-size: 16px;
+  resize: vertical;
+}
+
+.memo-toolbar {
+  justify-content: flex-end;
+}
+
+.memo-toolbar > :first-child {
+  margin-right: auto;
+}
+
+.memo-toolbar > span,
+.memo-footer > span,
+.diary-quick-memos p,
+.memo-empty,
+.memo-delete-check span {
+  font-size: 13px;
+  color: var(--primer-fg-muted);
+}
+
+.memo-list,
+.memo-empty {
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--primer-border-muted);
+}
+
+.memo-list {
+  list-style: none;
+  max-height: min(32vh, 280px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.memo-list > :is(li, label) {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 4px;
+  font-size: 14px;
+}
+
+.memo-list > li {
+  flex-wrap: wrap;
+}
+
+.memo-list > * + * {
+  border-top: 1px solid var(--primer-border-muted);
+}
+
+.memo-list time {
+  flex: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--primer-fg-muted);
+}
+
+.memo-body {
+  flex: 1 1 100px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.memo-empty {
+  padding: 20px 0;
+  text-align: center;
+}
+
+.memo-delete-check {
+  flex-basis: 100%;
+  justify-content: flex-end;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--primer-canvas-subtle);
+}
+
+.memo-delete-check span {
+  width: 100%;
+}
+
+.memo-success {
+  color: var(--primer-success-fg);
+  font-size: 13px;
+}
+
+.diary-quick-memos {
+  padding: 12px 14px;
+  border: 1px solid var(--primer-border-default);
+  border-radius: 6px;
+  gap: 10px;
+}
+
+.diary-quick-memos p {
+  margin: 0;
+}
+
+.diary-quick-memos label {
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.diary-quick-memos input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--primer-accent-emphasis);
+}
+
+@media (max-width: 520px) {
+  .app-header .app-header-copy p,
+  .app-header .app-storage-status {
+    display: none;
+  }
+
+  .quick-memo-dialog {
+    padding: 14px;
+  }
+
+  .diary-quick-memos .memo-toolbar > :first-child {
+    flex-basis: 100%;
+  }
+
+  .diary-quick-memos .memo-success {
+    max-width: 6em;
+  }
+}

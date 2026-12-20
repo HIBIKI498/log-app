@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import type { DiaryDraftWrite } from '../src/shared/diaryDraft'
 import { createDraftTables, readDiaryDraft, writeDiaryDraft } from './diaryDrafts'
+import { createQuickMemoTable, deleteQuickMemo, listQuickMemos, saveQuickMemo } from './quickMemos'
+import type { QuickMemoInput } from '../src/shared/quickMemos'
 import type { EventNote } from '../src/shared/eventNotes'
 import { rankFoods, type FoodFilter, type FoodPeriod } from '../src/shared/foodFrequency'
 import {
@@ -551,6 +553,7 @@ async function dropTablesOutsideCurrentSchema(connection: SqliteConnection) {
     'entries',
     'entry_event_notes',
     'entry_meal_photos',
+    'quick_memos',
     'diary_drafts',
     'diary_draft_photos',
     'tags',
@@ -615,6 +618,7 @@ async function ensureDatabaseSchema() {
     await normalizeTagsSchema(connection, tagColumns)
 
     createDraftTables(connection.database)
+    createQuickMemoTable(connection.database)
 
     // 既存の日記と箇条書きはそのままに、出来事がある日記だけに配列を保存する。
     await connection.execute(`
@@ -848,7 +852,7 @@ async function saveMealPhotos(connection: SqliteConnection, entryId: number, cha
   }
 }
 
-function withDraftDatabase<T>(operation: (db: DatabaseSync) => T) {
+function withDatabase<T>(operation: (db: DatabaseSync) => T) {
   const connection = createDatabaseConnection()
   try {
     return operation(connection.database)
@@ -858,7 +862,7 @@ function withDraftDatabase<T>(operation: (db: DatabaseSync) => T) {
 }
 
 function saveDiaryDraft(input: DiaryDraftWrite) {
-  return withDraftDatabase((db) => writeDiaryDraft(db, input, decodeMealPhoto))
+  return withDatabase((db) => writeDiaryDraft(db, input, decodeMealPhoto))
 }
 
 function assertTrustedIpcSender(event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>) {
@@ -883,8 +887,18 @@ function registerTrustedIpcHandler<Args extends unknown[], Result>(
 
 // Renderer から呼び出す保存処理を IPC として登録する。
 function registerIpcHandlers() {
+  registerTrustedIpcHandler('quick-memos:list', (_event, date: string) => (
+    withDatabase((db) => listQuickMemos(db, date))
+  ))
+  registerTrustedIpcHandler('quick-memos:save', (_event, input: QuickMemoInput) => (
+    withDatabase((db) => saveQuickMemo(db, input))
+  ))
+  registerTrustedIpcHandler('quick-memos:delete', (_event, id: number) => (
+    withDatabase((db) => deleteQuickMemo(db, id))
+  ))
+
   registerTrustedIpcHandler('drafts:load', (_event, date?: string) => (
-    withDraftDatabase((db) => readDiaryDraft(db, date))
+    withDatabase((db) => readDiaryDraft(db, date))
   ))
   registerTrustedIpcHandler('drafts:save', (_event, input: DiaryDraftWrite) => saveDiaryDraft(input))
 
@@ -1352,7 +1366,7 @@ function registerIpcHandlers() {
           OR e.dinner LIKE ?
           OR EXISTS (
             SELECT 1 FROM json_each(en.notes) AS note, json_each(note.value) AS field
-            WHERE field.value LIKE ?
+            WHERE field.type = 'text' AND field.value LIKE ?
           )
         )`)
         const keywordPattern = `%${keyword}%`
@@ -1620,13 +1634,13 @@ function createWindow() {
   })
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  // 写真の準備中や下書きの書き込み失敗時に限り、終了前に確認する。
+  // 日記やクイックメモに未保存の入力が残る場合、終了前に確認する。
   win.webContents.on('will-prevent-unload', (event) => {
     if (!win) return
     const choice = dialog.showMessageBoxSync(win, {
       type: 'warning',
-      message: '下書きに保存できていない内容があります。',
-      detail: '写真の準備中、または下書きの保存に失敗しています。このまま閉じると未保存の変更が失われます。',
+      message: '保存されていない入力があります。',
+      detail: 'このまま閉じると、未保存の日記やクイックメモの変更が失われます。',
       buttons: ['入力に戻る', '保存せず閉じる'],
       defaultId: 0,
       cancelId: 0,

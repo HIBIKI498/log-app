@@ -1,5 +1,6 @@
 import { ipcRenderer, contextBridge } from 'electron'
 import type { DiaryDraftResult, DiaryDraftWrite } from '../src/shared/diaryDraft'
+import type { QuickMemoInput, QuickMemoList } from '../src/shared/quickMemos'
 import type { EventNote } from '../src/shared/eventNotes'
 import type { FoodFilter, FoodPeriod, FrequentFood } from '../src/shared/foodFrequency'
 
@@ -136,6 +137,15 @@ type TodoItem = Omit<TodoInput, 'dueDate'> & {
 }
 
 contextBridge.exposeInMainWorld('logApp', {
+  listQuickMemos(date: string) {
+    return ipcRenderer.invoke('quick-memos:list', date) as Promise<QuickMemoList>
+  },
+  saveQuickMemo(input: QuickMemoInput) {
+    return ipcRenderer.invoke('quick-memos:save', input) as Promise<number>
+  },
+  deleteQuickMemo(id: number) {
+    return ipcRenderer.invoke('quick-memos:delete', id) as Promise<void>
+  },
   loadDiaryDraft(date?: string) {
     return ipcRenderer.invoke('drafts:load', date) as Promise<DiaryDraftResult>
   },

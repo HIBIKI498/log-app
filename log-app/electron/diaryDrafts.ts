@@ -12,6 +12,7 @@ const draftSchema: z.ZodType<DiaryDraftData> = z.object({
   tags: z.string(),
   selectedFixedTagIds: ids,
   eventNotes: z.array(z.object({
+    quickMemoId: z.number().int().positive().optional(),
     what: z.string(), when: z.string(), where: z.string(),
     who: z.string(), why: z.string(), how: z.string(),
   })),

@@ -7,6 +7,8 @@ import { getIsoWeekday, getTodayString } from '../../shared/date'
 import { DeleteConfirmationModal } from '../../shared/DeleteConfirmationModal'
 import type { DiaryDraftResult } from '../../shared/diaryDraft'
 import { collectEventNotes, createEventDraft } from '../../shared/eventNotes'
+import { DiaryQuickMemos } from '../quickMemos/DiaryQuickMemos'
+import { appendMemoEvents, memoEvents, type QuickMemo } from '../../shared/quickMemos'
 import { WEEKDAYS } from '../../shared/habits'
 import {
   SettingsModal,
@@ -36,6 +38,8 @@ import type { MealPhotoDraft } from './mealPhoto'
 type DiaryPageProps = FeaturePageProps & {
   onOpenAiSettings: () => void
   requestedDate: DiaryDateRequest | null
+  onOpenQuickMemos: (date: string) => void
+  memoDialogOpen: boolean
 }
 
 type OpenSettingsModal = {
@@ -110,6 +114,7 @@ type DiaryEditorProps = DiaryPageProps & {
 
 function DiaryEditor({
   isActive, onOpenAiSettings, requestedDate, initial, selection, openDate,
+  onOpenQuickMemos, memoDialogOpen,
 }: DiaryEditorProps) {
   const { date, data } = initial
   const [title, setTitle] = useState(data?.title ?? '')
@@ -288,7 +293,7 @@ function DiaryEditor({
     })
   }
 
-  const handleAiRequest = async (mode: 'generate' | 'rewrite') => {
+  const handleAiRequest = async (mode: 'generate' | 'rewrite', memos: QuickMemo[] = []) => {
     if (!aiSettings?.configured) {
       setAiMessage('最初にOpenAI APIキーを設定してください。')
       onOpenAiSettings()
@@ -310,7 +315,7 @@ function DiaryEditor({
         title,
         tags: getMergedTags(),
         content,
-        eventNotes: collectEventNotes(eventDrafts),
+        eventNotes: [...collectEventNotes(eventDrafts), ...memoEvents(memos, eventDrafts)],
         bulletPoints,
         ...meals,
         moodScore,
@@ -408,6 +413,18 @@ function DiaryEditor({
           onChange={(event) => setTitle(event.target.value)}
         />
       </label>
+
+      <DiaryQuickMemos
+        date={date}
+        active={isActive && !memoDialogOpen}
+        drafts={eventDrafts}
+        disabled={busy}
+        onManage={() => onOpenQuickMemos(date)}
+        onImport={(memos) => setEventDrafts((current) => appendMemoEvents(current, memos))}
+        onGenerate={(memos) => void handleAiRequest('generate', memos)}
+        aiMessage={aiMessage}
+        generating={isAiWorking}
+      />
 
       <EventNotesEditor
         drafts={eventDrafts}

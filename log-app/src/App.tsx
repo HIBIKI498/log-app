@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { QuickMemoDialog } from './features/quickMemos/QuickMemoDialog'
+import { getTodayString } from './shared/date'
 import { AiSettingsPage } from './features/ai'
 import { DiaryPage } from './features/diary'
 import { HistoryPage } from './features/history'
@@ -69,6 +71,19 @@ function App() {
   const [activeView, setActiveView] = useState<ActiveView>('todos')
   const [diaryDateRequest, setDiaryDateRequest] = useState<DiaryDateRequest | null>(null)
 
+  const [memoDate, setMemoDate] = useState<string | null>(null)
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.code !== 'KeyM'
+        || event.repeat || event.isComposing || document.querySelector('dialog[open], [aria-modal="true"]')) return
+      event.preventDefault()
+      setMemoDate(getTodayString())
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   const openDiaryForDate = (date: string) => {
     setDiaryDateRequest((currentRequest) => ({
       date,
@@ -93,6 +108,19 @@ function App() {
               <p>日記、習慣、ToDoをまとめて管理します。</p>
             </div>
           </div>
+          <button
+            type="button"
+            className="quick-memo-trigger"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Control+Shift+M Meta+Shift+M"
+            title="クイックメモを開く（Ctrl＋Shift＋M）"
+            onClick={() => setMemoDate(getTodayString())}
+          >
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+              <path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
+            クイックメモ
+          </button>
           <span className="app-storage-status">
             <svg aria-hidden="true" viewBox="0 0 16 16">
               <path d="M4.75 7V5.25a3.25 3.25 0 0 1 6.5 0V7" />
@@ -101,6 +129,18 @@ function App() {
             この端末に保存
           </span>
         </header>
+
+        {memoDate && (
+          <QuickMemoDialog
+            initialDate={memoDate}
+            onClose={() => setMemoDate(null)}
+            onDiary={(date) => {
+              setMemoDate(null)
+              openDiaryForDate(date)
+              window.scrollTo({ top: 0 })
+            }}
+          />
+        )}
 
         <nav className="view-tabs" aria-label="画面切り替え">
           {NAVIGATION_ITEMS.map((item) => (
@@ -122,6 +162,8 @@ function App() {
           isActive={activeView === 'diary'}
           onOpenAiSettings={() => setActiveView('ai-settings')}
           requestedDate={diaryDateRequest}
+          onOpenQuickMemos={setMemoDate}
+          memoDialogOpen={memoDate !== null}
         />
         <HistoryPage
           isActive={activeView === 'history'}

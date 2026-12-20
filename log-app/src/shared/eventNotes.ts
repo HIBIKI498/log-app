@@ -1,5 +1,6 @@
 // 日記・履歴・AI で共有するデータ。開閉状態や画面上の ID は含めない。
 export type EventNote = {
+  quickMemoId?: number
   what: string
   when: string
   where: string
@@ -27,7 +28,10 @@ export function createEventDraft(note?: EventNote): EventNoteDraft {
   return {
     id: crypto.randomUUID(),
     note: note ?? { what: '', when: '', where: '', who: '', why: '', how: '' },
-    expanded: Boolean(note && EVENT_FIELDS.slice(1).some(({ key }) => note[key])),
+    // クイックメモの自動時刻だけなら、復元時にも詳細は折りたたむ。
+    expanded: Boolean(note && EVENT_FIELDS.slice(1).some(({ key }) =>
+      note[key] && !(key === 'when' && note.quickMemoId),
+    )),
   }
 }
 

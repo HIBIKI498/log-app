@@ -60,23 +60,36 @@ export function EventNotesEditor({
   const field = (draft: EventNoteDraft, { key, label, example }: typeof EVENT_FIELDS[number]) => (
     <label className="field" key={key}>
       <span>{label}</span>
-      <input
-        id={key === 'what' ? draft.id : undefined}
-        type="text"
-        placeholder={`例：${example}`}
-        value={draft.note[key]}
-        onChange={(event) => update({
-          ...draft,
-          note: { ...draft.note, [key]: event.target.value },
-        })}
-        onKeyDown={(event) => {
-          // 日本語変換を確定する Enter と、フォーム送信を区別する。
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            if (key === 'what') update({ ...draft, expanded: true })
-          }
-        }}
-      />
+      {key === 'what' && draft.note.quickMemoId ? (
+        <textarea
+          id={draft.id}
+          rows={Math.min(4, draft.note.what.split('\n').length)}
+          placeholder={`例：${example}`}
+          value={draft.note.what}
+          onChange={(event) => update({
+            ...draft,
+            note: { ...draft.note, what: event.target.value },
+          })}
+        />
+      ) : (
+        <input
+          id={key === 'what' ? draft.id : undefined}
+          type="text"
+          placeholder={`例：${example}`}
+          value={draft.note[key]}
+          onChange={(event) => update({
+            ...draft,
+            note: { ...draft.note, [key]: event.target.value },
+          })}
+          onKeyDown={(event) => {
+            // 日本語変換を確定する Enter と、フォーム送信を区別する。
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              if (key === 'what') update({ ...draft, expanded: true })
+            }
+          }}
+        />
+      )}
     </label>
   )
 
