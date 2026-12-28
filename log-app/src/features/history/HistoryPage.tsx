@@ -23,16 +23,16 @@ import { getTodayString } from '../../shared/date'
 import {
   collectEventNotes,
   createEventDraft,
-  formatEventNote,
   type EventNoteDraft,
 } from '../../shared/eventNotes'
-import { EventNotesDetail, EventNotesEditor } from '../diary/EventNotesEditor'
-import { MealDetails, MealEditor } from '../diary/Meals'
+import { EntryAlbumDialog } from '../albums/AlbumDialogs'
+import { EntryReader } from './EntryReader'
+import { EventNotesEditor } from '../diary/EventNotesEditor'
+import { MealEditor } from '../diary/Meals'
 import type { MealPhotoDraft } from '../diary/mealPhoto'
 import type { FeaturePageProps } from '../../shared/types'
 import {
   CONDITION_OPTIONS,
-  formatWellbeingScore,
   MOOD_OPTIONS,
   parseWellbeingScore,
   type WellbeingScore,
@@ -78,15 +78,10 @@ function createEmptyFilters(): HistorySearchFilters {
   }
 }
 
-function splitBulletPoints(bulletPoints: string) {
-  return bulletPoints
-    .split(/\r?\n/)
-    .map((line) => line.replace(/^\s*[-・*]\s*/, '').trim())
-    .filter(Boolean)
-}
-
 export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
   const today = getTodayString()
+  const [albumEntry, setAlbumEntry] = useState<HistoryEntry | null>(null)
+  const [albumNotice, setAlbumNotice] = useState<{ id: number; name: string } | null>(null)
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([])
   const [historyView, setHistoryView] = useState<HistoryView>('list')
   const [calendarMonth, setCalendarMonth] = useState(() => getMonthFromDate(getTodayString()))
@@ -107,6 +102,16 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
   const contentRef = useRef<HTMLTextAreaElement>(null)
   const [pendingHistoryDeletion, setPendingHistoryDeletion] = useState<HistoryEntry | null>(null)
   const [expandedHistoryDetailIds, setExpandedHistoryDetailIds] = useState<number[]>([])
+
+  useEffect(() => {
+    if (!albumNotice) return
+    if (!isActive) {
+      setAlbumNotice(null)
+      return
+    }
+    const timer = window.setTimeout(() => setAlbumNotice(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [albumNotice, isActive])
 
   const calendarDays = useMemo(() => createCalendarDays(calendarMonth), [calendarMonth])
   const calendarEntriesByDate = useMemo(() => {
@@ -648,9 +653,6 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
           const isEditing = historyEditDraft?.id === entry.id
           const isPendingDeletion = pendingHistoryDeletion?.id === entry.id
           const isDetailOpen = expandedHistoryDetailIds.includes(entry.id)
-          const bulletPointItems = splitBulletPoints(entry.bulletPoints)
-          const hasMealRecord = Boolean(entry.breakfast || entry.lunch || entry.dinner || entry.hasMealPhotos)
-          const detailPanelId = `history-detail-${entry.id}`
 
           return (
             <article className="history-item" key={entry.id}>
@@ -810,96 +812,49 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
                   </div>
                 </div>
               ) : (
-                <>
-                  <div className="history-item-header">
-                    <div>
-                      <time dateTime={entry.date}>{entry.date}</time>
-                      <h3>{entry.title || '無題'}</h3>
-                    </div>
-                    {entry.hasMealPhotos && <span className="meal-photo-badge">食事の写真あり</span>}
-                  </div>
-                  {entry.tags.length > 0 ? (
-                    <div className="history-tags">
-                      {entry.tags.map((tag) => (
-                        <button
-                          key={`${entry.id}-${tag}`}
-                          type="button"
-                          onClick={() => applyHistoryTagFilter(tag)}
-                        >
-                          {tag}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  {entry.moodScore !== null || entry.conditionScore !== null ? (
-                    <div className="history-wellbeing-summary" aria-label="その日の調子">
-                      {entry.moodScore !== null ? (
-                        <span>
-                          <strong>気分</strong>
-                          {formatWellbeingScore(entry.moodScore, MOOD_OPTIONS)}
-                        </span>
-                      ) : null}
-                      {entry.conditionScore !== null ? (
-                        <span>
-                          <strong>体調</strong>
-                          {formatWellbeingScore(entry.conditionScore, CONDITION_OPTIONS)}
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  <p className="history-item-content">
-                    {entry.content || entry.eventNotes.map(formatEventNote).join('\n') ||
-                      (entry.hasMealPhotos ? '「詳細」で食事の写真を見られます。' : '日記本文はありません。')}
-                  </p>
-                  {isDetailOpen ? (
-                    <div className="history-detail-panel" id={detailPanelId}>
-                      <EventNotesDetail notes={entry.eventNotes} />
-                      <strong className="history-detail-heading">箇条書きメモ</strong>
-                      {bulletPointItems.length > 0 ? (
-                        <ul className="history-bullet-list">
-                          {bulletPointItems.map((item, index) => (
-                            <li key={`${entry.id}-${index}-${item}`}>{item}</li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="history-detail-empty">箇条書きメモはありません。</p>
-                      )}
-                      {hasMealRecord && <MealDetails entry={entry} />}
-                    </div>
-                  ) : null}
-                  <div className="history-actions">
-                    <button
-                      aria-controls={detailPanelId}
-                      aria-expanded={isDetailOpen}
-                      className="secondary-button"
-                      type="button"
-                      disabled={isMutatingHistory}
-                      onClick={() => toggleHistoryDetail(entry.id)}
-                    >
-                      {isDetailOpen ? '詳細を閉じる' : '詳細'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isMutatingHistory}
-                      onClick={() => startHistoryEdit(entry)}
-                    >
-                      編集
-                    </button>
-                    <button
-                      className="danger-button"
-                      type="button"
-                      disabled={isMutatingHistory}
-                      onClick={() => {
-                        setPendingHistoryDeletion(entry)
-                        setHistoryEditDraft(null)
-                      }}
-                    >
-                      削除
-                    </button>
-                  </div>
-                </>
+                <EntryReader
+                  entry={entry}
+                  isDetailOpen={isDetailOpen}
+                  onToggle={() => toggleHistoryDetail(entry.id)}
+                  onTagClick={applyHistoryTagFilter}
+                  disabled={isMutatingHistory}
+                >
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={isMutatingHistory}
+                    onClick={() => {
+                      setPendingHistoryDeletion(null)
+                      setAlbumNotice(null)
+                      setAlbumEntry(entry)
+                    }}
+                  >
+                    アルバムに追加
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isMutatingHistory}
+                    onClick={() => startHistoryEdit(entry)}
+                  >
+                    編集
+                  </button>
+                  <button
+                    className="danger-button"
+                    type="button"
+                    disabled={isMutatingHistory}
+                    onClick={() => {
+                      setPendingHistoryDeletion(entry)
+                      setHistoryEditDraft(null)
+                    }}
+                  >
+                    削除
+                  </button>
+                </EntryReader>
               )}
 
+              {albumNotice?.id === entry.id && (
+                <p className="album-notice" role="status">「{albumNotice.name}」に追加しました。</p>
+              )}
               {isPendingDeletion ? (
                 <div className="history-delete-confirmation">
                   <p>この日記を削除しますか？</p>
@@ -927,6 +882,16 @@ export function HistoryPage({ isActive, onCreateDiary }: HistoryPageProps) {
           )
         })}
       </div>
+      {albumEntry && (
+        <EntryAlbumDialog
+          entry={albumEntry}
+          onClose={() => setAlbumEntry(null)}
+          onAdded={(name) => {
+            setAlbumNotice({ id: albumEntry.id, name })
+            setAlbumEntry(null)
+          }}
+        />
+      )}
     </section>
   )
 }

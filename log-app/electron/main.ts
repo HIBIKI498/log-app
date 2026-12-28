@@ -7,6 +7,8 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import path from 'node:path'
+import type { AlbumChange, AlbumInput } from '../src/shared/albums'
+import { changeAlbumEntries, createAlbumTables, deleteAlbum, listAlbums, saveAlbum } from './albums'
 import type { DiaryDraftWrite } from '../src/shared/diaryDraft'
 import { createDraftTables, readDiaryDraft, writeDiaryDraft } from './diaryDrafts'
 import { createQuickMemoTable, deleteQuickMemo, listQuickMemos, saveQuickMemo } from './quickMemos'
@@ -178,6 +180,7 @@ type EntryHistoryRow = {
 }
 
 type EntrySearchFilters = {
+  albumId?: number
   keyword?: string
   tag?: string
   startDate?: string
@@ -551,6 +554,8 @@ async function migrateAwayRecordFeature(
 async function dropTablesOutsideCurrentSchema(connection: SqliteConnection) {
   const currentTableNames = new Set([
     'entries',
+    'albums',
+    'album_entries',
     'entry_event_notes',
     'entry_meal_photos',
     'quick_memos',
@@ -617,6 +622,7 @@ async function ensureDatabaseSchema() {
     await normalizeEntriesSchema(connection, entryColumns)
     await normalizeTagsSchema(connection, tagColumns)
 
+    createAlbumTables(connection.database)
     createDraftTables(connection.database)
     createQuickMemoTable(connection.database)
 
@@ -887,6 +893,19 @@ function registerTrustedIpcHandler<Args extends unknown[], Result>(
 
 // Renderer から呼び出す保存処理を IPC として登録する。
 function registerIpcHandlers() {
+  registerTrustedIpcHandler('albums:list', (_event, entryId?: number) => (
+    withDatabase((db) => listAlbums(db, entryId))
+  ))
+  registerTrustedIpcHandler('albums:save', (_event, input: AlbumInput) => (
+    withDatabase((db) => saveAlbum(db, input))
+  ))
+  registerTrustedIpcHandler('albums:change-entries', (_event, input: AlbumChange) => (
+    withDatabase((db) => changeAlbumEntries(db, input))
+  ))
+  registerTrustedIpcHandler('albums:delete', (_event, id: number) => (
+    withDatabase((db) => deleteAlbum(db, id))
+  ))
+
   registerTrustedIpcHandler('quick-memos:list', (_event, date: string) => (
     withDatabase((db) => listQuickMemos(db, date))
   ))
@@ -1354,6 +1373,11 @@ function registerIpcHandlers() {
       const parameters: Array<string | number> = []
       const keyword = filters.keyword?.trim()
       const tag = filters.tag?.trim()
+
+      if (filters.albumId !== undefined) {
+        conditions.push('e.id IN (SELECT entry_id FROM album_entries WHERE album_id = ?)')
+        parameters.push(filters.albumId)
+      }
 
       if (keyword) {
         // 出来事メモは JSON のキー名を除き、利用者が入力した値だけを検索する。

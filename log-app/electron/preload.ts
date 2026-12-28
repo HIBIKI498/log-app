@@ -1,4 +1,5 @@
 import { ipcRenderer, contextBridge } from 'electron'
+import type { AlbumChange, AlbumInput, DiaryAlbum } from '../src/shared/albums'
 import type { DiaryDraftResult, DiaryDraftWrite } from '../src/shared/diaryDraft'
 import type { QuickMemoInput, QuickMemoList } from '../src/shared/quickMemos'
 import type { EventNote } from '../src/shared/eventNotes'
@@ -76,6 +77,7 @@ type EntryHistoryItem = {
 }
 
 type EntrySearchFilters = {
+  albumId?: number
   keyword?: string
   tag?: string
   startDate?: string
@@ -137,6 +139,18 @@ type TodoItem = Omit<TodoInput, 'dueDate'> & {
 }
 
 contextBridge.exposeInMainWorld('logApp', {
+  listAlbums(entryId?: number) {
+    return ipcRenderer.invoke('albums:list', entryId) as Promise<DiaryAlbum[]>
+  },
+  saveAlbum(input: AlbumInput) {
+    return ipcRenderer.invoke('albums:save', input) as Promise<number | null>
+  },
+  changeAlbumEntries(input: AlbumChange) {
+    return ipcRenderer.invoke('albums:change-entries', input) as Promise<number>
+  },
+  deleteAlbum(id: number) {
+    return ipcRenderer.invoke('albums:delete', id) as Promise<void>
+  },
   listQuickMemos(date: string) {
     return ipcRenderer.invoke('quick-memos:list', date) as Promise<QuickMemoList>
   },

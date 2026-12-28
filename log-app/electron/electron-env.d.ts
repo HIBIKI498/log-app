@@ -88,6 +88,7 @@ type EntryHistoryItem = {
 }
 
 type EntrySearchFilters = {
+  albumId?: number
   keyword?: string
   tag?: string
   startDate?: string
@@ -150,6 +151,10 @@ type TodoItem = Omit<TodoInput, 'dueDate'> & {
 
 interface Window {
   logApp: {
+    listAlbums(entryId?: number): Promise<import('../src/shared/albums').DiaryAlbum[]>
+    saveAlbum(input: import('../src/shared/albums').AlbumInput): Promise<number | null>
+    changeAlbumEntries(input: import('../src/shared/albums').AlbumChange): Promise<number>
+    deleteAlbum(id: number): Promise<void>
     listQuickMemos(date: string): Promise<import('../src/shared/quickMemos').QuickMemoList>
     saveQuickMemo(input: import('../src/shared/quickMemos').QuickMemoInput): Promise<number>
     deleteQuickMemo(id: number): Promise<void>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { QuickMemoDialog } from './features/quickMemos/QuickMemoDialog'
 import { getTodayString } from './shared/date'
+import { AlbumsPage } from './features/albums/AlbumsPage'
 import { AiSettingsPage } from './features/ai'
 import { DiaryPage } from './features/diary'
 import { HistoryPage } from './features/history'
@@ -9,12 +10,13 @@ import { TagsPage } from './features/tags'
 import { TodoPage } from './features/todos'
 import type { DiaryDateRequest } from './shared/types'
 
-type ActiveView = 'diary' | 'history' | 'reports' | 'todos' | 'tags' | 'ai-settings'
+type ActiveView = 'diary' | 'history' | 'albums' | 'reports' | 'todos' | 'tags' | 'ai-settings'
 
 const NAVIGATION_ITEMS: Array<{ id: ActiveView; label: string }> = [
   { id: 'todos', label: 'ToDo' },
   { id: 'diary', label: '日記' },
   { id: 'history', label: '履歴' },
+  { id: 'albums', label: 'アルバム' },
   { id: 'reports', label: 'レポート' },
   { id: 'tags', label: 'タグ' },
   { id: 'ai-settings', label: 'AI設定' },
@@ -41,6 +43,13 @@ function NavigationIcon({ view }: { view: ActiveView }) {
         <svg aria-hidden="true" viewBox="0 0 24 24">
           <path d="M4.3 8.5A8.5 8.5 0 1 1 3.5 14" />
           <path d="M4.3 4v4.5H8.8M12 7.5V12l3 2" />
+        </svg>
+      )
+    case 'albums':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <rect x="4" y="3" width="16" height="18" rx="2" />
+          <path d="M8 3v18M11 7h6v5h-6z" />
         </svg>
       )
     case 'reports':
@@ -169,6 +178,7 @@ function App() {
           isActive={activeView === 'history'}
           onCreateDiary={openDiaryForDate}
         />
+        <AlbumsPage isActive={activeView === 'albums'} />
         <ReportsPage isActive={activeView === 'reports'} />
         <TodoPage isActive={activeView === 'todos'} />
         <TagsPage isActive={activeView === 'tags'} />
