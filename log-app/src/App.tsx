@@ -3,6 +3,7 @@ import { QuickMemoDialog } from './features/quickMemos/QuickMemoDialog'
 import { getTodayString } from './shared/date'
 import { AlbumsPage } from './features/albums/AlbumsPage'
 import { AiSettingsPage } from './features/ai'
+import { HomePage } from './features/home/HomePage'
 import { DiaryPage } from './features/diary'
 import { HistoryPage } from './features/history'
 import { ReportsPage } from './features/reports'
@@ -10,13 +11,14 @@ import { TagsPage } from './features/tags'
 import { TodoPage } from './features/todos'
 import type { DiaryDateRequest } from './shared/types'
 
-type ActiveView = 'diary' | 'history' | 'albums' | 'reports' | 'todos' | 'tags' | 'ai-settings'
+type ActiveView = 'home' | 'diary' | 'history' | 'albums' | 'reports' | 'todos' | 'tags' | 'ai-settings'
 
 const NAVIGATION_ITEMS: Array<{ id: ActiveView; label: string }> = [
-  { id: 'todos', label: 'ToDo' },
+  { id: 'home', label: 'ホーム' },
   { id: 'diary', label: '日記' },
   { id: 'history', label: '履歴' },
   { id: 'albums', label: 'アルバム' },
+  { id: 'todos', label: 'ToDo' },
   { id: 'reports', label: 'レポート' },
   { id: 'tags', label: 'タグ' },
   { id: 'ai-settings', label: 'AI設定' },
@@ -24,6 +26,12 @@ const NAVIGATION_ITEMS: Array<{ id: ActiveView; label: string }> = [
 
 function NavigationIcon({ view }: { view: ActiveView }) {
   switch (view) {
+    case 'home':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="m3 10 9-7.5 9 7.5v9a2 2 0 0 1-2 2h-4.5v-8h-5v8H5a2 2 0 0 1-2-2Z" />
+        </svg>
+      )
     case 'todos':
       return (
         <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -77,7 +85,8 @@ function NavigationIcon({ view }: { view: ActiveView }) {
 
 // アプリ全体の枠と画面切り替えを担当し、機能処理はfeatures配下へ委譲する。
 function App() {
-  const [activeView, setActiveView] = useState<ActiveView>('todos')
+  const [activeView, setActiveView] = useState<ActiveView>('home')
+  const [albumRequest, setAlbumRequest] = useState({ id: null as number | null, key: 0 })
   const [diaryDateRequest, setDiaryDateRequest] = useState<DiaryDateRequest | null>(null)
 
   const [memoDate, setMemoDate] = useState<string | null>(null)
@@ -167,6 +176,20 @@ function App() {
         </nav>
 
         {/* ページをマウントしたまま切り替え、入力途中の状態を保持する。 */}
+        {activeView === 'home' && (
+          <HomePage
+            memoDialogOpen={memoDate !== null}
+            onOpenDiary={openDiaryForDate}
+            onOpenMemos={setMemoDate}
+            onOpenTodos={() => setActiveView('todos')}
+            onOpenHistory={() => setActiveView('history')}
+            onOpenAlbums={(id) => {
+              setAlbumRequest((previous) => ({ id, key: previous.key + 1 }))
+              setActiveView('albums')
+              window.scrollTo({ top: 0 })
+            }}
+          />
+        )}
         <DiaryPage
           isActive={activeView === 'diary'}
           onOpenAiSettings={() => setActiveView('ai-settings')}
@@ -178,7 +201,7 @@ function App() {
           isActive={activeView === 'history'}
           onCreateDiary={openDiaryForDate}
         />
-        <AlbumsPage isActive={activeView === 'albums'} />
+        <AlbumsPage key={albumRequest.key} initialId={albumRequest.id} isActive={activeView === 'albums'} />
         <ReportsPage isActive={activeView === 'reports'} />
         <TodoPage isActive={activeView === 'todos'} />
         <TagsPage isActive={activeView === 'tags'} />

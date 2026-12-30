@@ -17,7 +17,7 @@ type EntryReaderProps = {
   onToggle: () => void
   onTagClick?: (tag: string) => void
   disabled?: boolean
-  children: ReactNode
+  children?: ReactNode
 }
 
 // 履歴とアルバムで同じ日記を表示する。写真の読み込みは詳細を開くまで待つ。

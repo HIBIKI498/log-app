@@ -10,9 +10,9 @@ import './albums.css'
 
 type Action = 'edit' | 'add' | 'delete' | { remove: EntryHistoryItem }
 
-export function AlbumsPage({ isActive }: FeaturePageProps) {
+export function AlbumsPage({ isActive, initialId }: FeaturePageProps & { initialId: number | null }) {
   const [albums, setAlbums] = useState<DiaryAlbum[]>([])
-  const [albumId, setAlbumId] = useState<number | null>(null)
+  const [albumId, setAlbumId] = useState<number | null>(initialId)
   const [entries, setEntries] = useState<EntryHistoryItem[]>([])
   const [expanded, setExpanded] = useState<number[]>([])
   const [action, setAction] = useState<Action | null>(null)

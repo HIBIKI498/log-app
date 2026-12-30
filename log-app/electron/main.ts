@@ -10,7 +10,7 @@ import path from 'node:path'
 import type { AlbumChange, AlbumInput } from '../src/shared/albums'
 import { changeAlbumEntries, createAlbumTables, deleteAlbum, listAlbums, saveAlbum } from './albums'
 import type { DiaryDraftWrite } from '../src/shared/diaryDraft'
-import { readCompletedHabits } from './home'
+import { getHomeSummary, readCompletedHabits } from './home'
 import { createDraftTables, readDiaryDraft, writeDiaryDraft } from './diaryDrafts'
 import { createQuickMemoTable, deleteQuickMemo, listQuickMemos, saveQuickMemo } from './quickMemos'
 import type { QuickMemoInput } from '../src/shared/quickMemos'
@@ -895,6 +895,9 @@ function registerTrustedIpcHandler<Args extends unknown[], Result>(
 
 // Renderer から呼び出す保存処理を IPC として登録する。
 function registerIpcHandlers() {
+  registerTrustedIpcHandler('home:summary', (_event, date: string) =>
+    withDatabase((db) => getHomeSummary(db, date))
+  )
   registerTrustedIpcHandler('albums:list', (_event, entryId?: number) => (
     withDatabase((db) => listAlbums(db, entryId))
   ))

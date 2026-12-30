@@ -152,6 +152,7 @@ type TodoItem = Omit<TodoInput, 'dueDate'> & {
 
 interface Window {
   logApp: {
+    getHomeSummary(date: string): Promise<import('../src/shared/home').HomeSummary>
     listAlbums(entryId?: number): Promise<import('../src/shared/albums').DiaryAlbum[]>
     saveAlbum(input: import('../src/shared/albums').AlbumInput): Promise<number | null>
     changeAlbumEntries(input: import('../src/shared/albums').AlbumChange): Promise<number>

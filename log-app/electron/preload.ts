@@ -140,6 +140,9 @@ type TodoItem = Omit<TodoInput, 'dueDate'> & {
 }
 
 contextBridge.exposeInMainWorld('logApp', {
+  getHomeSummary(date: string) {
+    return ipcRenderer.invoke('home:summary', date) as Promise<import('../src/shared/home').HomeSummary>
+  },
   listAlbums(entryId?: number) {
     return ipcRenderer.invoke('albums:list', entryId) as Promise<DiaryAlbum[]>
   },
