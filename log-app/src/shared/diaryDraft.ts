@@ -14,6 +14,7 @@ export type DiaryDraftData = {
   conditionScore: WellbeingScore | null
   checkedHabitIds: number[]
   uncheckedHabitIds?: number[]
+  albumIds?: number[]
 }
 
 export type DiaryDraftWrite = {
@@ -51,7 +52,7 @@ export function habitChanges(completed: number[], checks: Record<number, boolean
 export function hasDraftContent(data: DiaryDraftData, photos: MealPhotos) {
   return Boolean(
     data.title.trim() || data.content.trim() || data.tags.trim()
-    || data.uncheckedHabitIds?.length
+    || data.uncheckedHabitIds?.length || data.albumIds?.length
     || data.selectedFixedTagIds.length || data.eventNotes.length
     || data.bulletPoints.replace(/[・\s]/g, '')
     || Object.values(data.meals).some((text) => text.trim())

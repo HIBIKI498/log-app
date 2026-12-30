@@ -42,6 +42,7 @@ type AiDiaryDraft = {
 }
 
 type SaveEntryInput = {
+  albumIds?: number[]
   mealPhotos?: DiaryMealPhotos
   date: string
   title: string

@@ -41,13 +41,15 @@ test('同じ日の2件目は既存の習慣を引き継ぎ、未変更なら下�
     { 1: true, 2: true, 3: true })
 })
 
-test('チェックを外した場合も入力として保存して復元する', (t) => {
+test('チェックを外した場合やアルバムを選んだ場合も入力として保存して復元する', (t) => {
   const db = openDatabase(t)
   const changes = habitChanges([1, 2], { 1: false, 2: true, 3: false })
   assert.deepEqual(changes, { checkedHabitIds: [], uncheckedHabitIds: [1] })
   assert.equal(hasDraftContent({ ...blank, ...changes }, {}), true)
-  writeDiaryDraft(db, { date, data: { ...blank, ...changes } }, decode)
+  assert.equal(hasDraftContent({ ...blank, albumIds: [7] }, {}), true)
+  writeDiaryDraft(db, { date, data: { ...blank, ...changes, albumIds: [1, 7] } }, decode)
   const restored = readDiaryDraft(db, date).data
+  assert.deepEqual(restored.albumIds, [1, 7])
   assert.deepEqual(restoreHabitChecks([1, 2], restored), { 1: false, 2: true })
 })
 

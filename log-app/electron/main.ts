@@ -126,6 +126,7 @@ function setupAutoUpdater() {
 type WellbeingScore = 1 | 2 | 3 | 4 | 5
 
 type EntryInput = {
+  albumIds?: number[]
   mealPhotos?: MealPhotos
   date: string
   title: string
@@ -1607,6 +1608,13 @@ function registerIpcHandlers() {
       const entryId = result.insertId
       await saveEventNotes(connection, entryId, entry.eventNotes)
       await saveMealPhotos(connection, entryId, entry.mealPhotos)
+      for (const albumId of new Set(entry.albumIds ?? [])) {
+        if (!Number.isSafeInteger(albumId) || albumId < 1) throw new Error('アルバムが無効です。')
+        await connection.execute(
+          'INSERT INTO album_entries (album_id, entry_id) VALUES (?, ?)',
+          [albumId, entryId],
+        )
+      }
 
       // 入力されたタグを tags に作成し、entry_tags で今回の日記と紐付ける。
       const uniqueTags = [...new Set(entry.tags.map((tag) => tag.trim()).filter(Boolean))]

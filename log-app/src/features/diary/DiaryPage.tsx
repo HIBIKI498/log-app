@@ -7,6 +7,7 @@ import { getIsoWeekday, getTodayString } from '../../shared/date'
 import { DeleteConfirmationModal } from '../../shared/DeleteConfirmationModal'
 import { habitChanges, restoreHabitChecks, type DiaryDraftResult } from '../../shared/diaryDraft'
 import { collectEventNotes, createEventDraft } from '../../shared/eventNotes'
+import type { DiaryAlbum } from '../../shared/albums'
 import { MEAL_KEYS, MEAL_LABELS } from '../../shared/meals'
 import { useQuickMemos } from '../quickMemos/useQuickMemos'
 import { DiarySections, type SectionControls } from './DiarySections'
@@ -145,6 +146,8 @@ function DiaryEditor({
   const { date, data, completedHabitIds = [] } = initial
   const sectionsRef = useRef<SectionControls>(null)
   const memoQuery = useQuickMemos(date, isActive && !memoDialogOpen)
+  const [albums, setAlbums] = useState<DiaryAlbum[]>([])
+  const [albumIds, setAlbumIds] = useState<number[]>(data?.albumIds ?? [])
   const [title, setTitle] = useState(data?.title ?? '')
   const [tags, setTags] = useState(data?.tags ?? '')
   const [content, setContent] = useState(data?.content ?? '')
@@ -180,7 +183,7 @@ function DiaryEditor({
   const notes = collectEventNotes(eventDrafts)
   const { status, updatedAt, hasContent, flush, discard } = useDiaryAutosave(initial, {
     title, content, tags, selectedFixedTagIds, bulletPoints, meals, moodScore, conditionScore,
-    eventNotes: notes,
+    albumIds, eventNotes: notes,
     ...habitChanges(completedHabitIds, habitChecks),
   }, photoDraft, isActive)
 
@@ -205,7 +208,11 @@ function DiaryEditor({
 
   const loadDiarySettings = useCallback(async () => {
     try {
-      const settings = await window.logApp.listSettings()
+      const [settings, available] = await Promise.all([
+        window.logApp.listSettings(), window.logApp.listAlbums(),
+      ])
+      setAlbums(available)
+      setAlbumIds((ids) => ids.filter((id) => available.some((album) => album.id === id)))
       setFixedTags(settings.fixedTags)
       setSelectedFixedTagIds((currentIds) =>
         currentIds.filter((id) => settings.fixedTags.some((tag) => tag.id === id)),
@@ -385,6 +392,7 @@ function DiaryEditor({
         return
       }
       await window.logApp.saveEntry({
+        albumIds,
         date,
         title,
         tags: mergedTags,
@@ -403,7 +411,7 @@ function DiaryEditor({
 
       openDate(
         getTodayString(),
-        `${date} の日記を保存しました。`,
+        `${date} の日記を保存しました。${albumIds.length ? `${albumIds.length}件のアルバムに追加しました。` : ''}`,
       )
       window.scrollTo({ top: 0 })
     } catch (error) {
@@ -530,7 +538,10 @@ function DiaryEditor({
       ),
     },
     tags: {
-      summary: tagCount ? `タグ ${tagCount}件` : '',
+      summary: [
+        tagCount ? `タグ ${tagCount}件` : '',
+        albumIds.length ? `アルバム ${albumIds.length}件` : '',
+      ].filter(Boolean).join('・'),
       body: (
         <div className="field">
           <div className="field-heading">
@@ -573,6 +584,23 @@ function DiaryEditor({
             value={tags}
             onChange={(event) => setTags(event.target.value)}
           />
+
+          <strong>アルバム</strong>
+          {albums.length ? (
+            <div className="fixed-tag-selector" role="group" aria-label="アルバムを選択">
+              {albums.map((album) => {
+                const selected = albumIds.includes(album.id)
+                return (
+                  <button key={album.id} type="button" aria-pressed={selected}
+                    className={selected ? 'active' : ''}
+                    onClick={() => setAlbumIds((ids) => selected
+                      ? ids.filter((id) => id !== album.id) : [...ids, album.id])}>
+                    {album.name}
+                  </button>
+                )
+              })}
+            </div>
+          ) : <small>「アルバム」画面で作成すると、ここから選べます。</small>}
         </div>
       ),
     },

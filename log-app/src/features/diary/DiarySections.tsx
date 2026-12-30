@@ -9,7 +9,7 @@ const labels = {
   meals: '食事・写真',
   condition: '体調',
   habits: '習慣',
-  tags: 'タグ',
+  tags: 'タグ・アルバム',
   ai: 'AIアシスト',
 }
 type SectionId = keyof typeof labels
