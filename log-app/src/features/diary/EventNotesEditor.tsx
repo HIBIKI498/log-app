@@ -17,10 +17,11 @@ type EventNotesEditorProps = {
   onContentChange: (content: string) => void
   contentRef: RefObject<HTMLTextAreaElement>
   disabled: boolean
+  embedded?: boolean
 }
 
 export function EventNotesEditor({
-  drafts, onChange, content, onContentChange, contentRef, disabled,
+  drafts, onChange, content, onContentChange, contentRef, disabled, embedded,
 }: EventNotesEditorProps) {
   const [pendingRemoval, setPendingRemoval] = useState<EventNoteDraft | null>(null)
   const [collapsed, setCollapsed] = useState(false)
@@ -95,7 +96,7 @@ export function EventNotesEditor({
 
   return (
     <fieldset className={collapsed ? 'event-notes collapsed' : 'event-notes'} disabled={disabled}>
-      <legend>
+      {!embedded && <legend>
         <button
           className="event-notes-toggle"
           type="button"
@@ -109,7 +110,7 @@ export function EventNotesEditor({
           出来事メモ
           <span>{collapsed && count ? `${count}件` : '5W1H・任意'}</span>
         </button>
-      </legend>
+      </legend>}
       <div hidden={collapsed}>
         <p className="event-notes-hint">ひとことだけでも保存できます。いつ、どこで、誰と過ごしたかも書き足せます。</p>
         {drafts.map((draft, index) => {

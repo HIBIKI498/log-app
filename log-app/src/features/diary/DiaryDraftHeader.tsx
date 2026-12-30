@@ -27,7 +27,7 @@ export function DiaryDraftHeader({
     : '下書きは自動で保存されます'
 
   return (
-    <>
+    <div className="diary-top">
       <div className="diary-draft-heading">
         <h2>{date === today ? '今日の日記' : '日記'}</h2>
         {status === 'error' ? (
@@ -48,8 +48,8 @@ export function DiaryDraftHeader({
       </div>
       <div className="diary-draft-dates">
         <label className="field">
-          <span>日付</span>
           <input
+            aria-label="日付"
             type="date"
             max="9999-12-31"
             value={date}
@@ -71,14 +71,13 @@ export function DiaryDraftHeader({
         )}
         {otherDates.length > 0 && (
           <label className="field">
-            <span>ほかの下書き（{otherDates.length}）</span>
-            <select value="" disabled={disabled} onChange={(event) => onSwitchDate(event.target.value)}>
-              <option value="" disabled>日付を選んで開く</option>
+            <select aria-label="ほかの下書き" value="" disabled={disabled} onChange={(event) => onSwitchDate(event.target.value)}>
+              <option value="" disabled>ほかの下書き（{otherDates.length}）</option>
               {otherDates.map((day) => <option key={day} value={day}>{day}</option>)}
             </select>
           </label>
         )}
       </div>
-    </>
+    </div>
   )
 }

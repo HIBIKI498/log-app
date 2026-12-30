@@ -7,6 +7,9 @@ import { getIsoWeekday, getTodayString } from '../../shared/date'
 import { DeleteConfirmationModal } from '../../shared/DeleteConfirmationModal'
 import { habitChanges, restoreHabitChecks, type DiaryDraftResult } from '../../shared/diaryDraft'
 import { collectEventNotes, createEventDraft } from '../../shared/eventNotes'
+import { MEAL_KEYS, MEAL_LABELS } from '../../shared/meals'
+import { useQuickMemos } from '../quickMemos/useQuickMemos'
+import { DiarySections, type SectionControls } from './DiarySections'
 import { DiaryQuickMemos } from '../quickMemos/DiaryQuickMemos'
 import { appendMemoEvents, memoEvents, type QuickMemo } from '../../shared/quickMemos'
 import { WEEKDAYS } from '../../shared/habits'
@@ -25,7 +28,7 @@ import type {
 import {
   CONDITION_OPTIONS,
   MOOD_OPTIONS,
-  parseWellbeingScore,
+  type WellbeingOption,
   type WellbeingScore,
 } from '../../shared/wellbeing'
 import { AiDraftPreviewModal } from './AiDraftPreviewModal'
@@ -60,6 +63,7 @@ type DiarySelection = {
 
 export function DiaryPage(props: DiaryPageProps) {
   const { isActive, requestedDate } = props
+  const lastOpened = useRef<DiaryDateRequest | null>(null)
   const [selection, setSelection] = useState<DiarySelection | null>(null)
   const [initial, setInitial] = useState<DiaryDraftResult | null>(null)
   const [failed, setFailed] = useState(false)
@@ -103,20 +107,44 @@ export function DiaryPage(props: DiaryPageProps) {
     )
   }
 
-  return <DiaryEditor {...props} initial={initial} selection={selection} openDate={openDate} />
+  return <DiaryEditor {...props} lastOpened={lastOpened} initial={initial} selection={selection} openDate={openDate} />
 }
 
 type DiaryEditorProps = DiaryPageProps & {
+  lastOpened: React.MutableRefObject<DiaryDateRequest | null>
   initial: DiaryDraftResult
   selection: DiarySelection
   openDate: (date: string, message?: string) => void
 }
 
+function ScorePicker({ label, score, options, onChange }: {
+  label: string
+  score: WellbeingScore | null
+  options: WellbeingOption[]
+  onChange: (value: WellbeingScore | null) => void
+}) {
+  return (
+    <div className="diary-score" role="group" aria-label={label}>
+      <strong>{label}</strong>
+      <div>
+        {options.map((option) => (
+          <button type="button" key={option.value} aria-pressed={score === option.value}
+            onClick={() => onChange(score === option.value ? null : option.value)}>
+            <span aria-hidden="true">{option.emoji}</span>{option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function DiaryEditor({
   isActive, onOpenAiSettings, requestedDate, initial, selection, openDate,
-  onOpenQuickMemos, memoDialogOpen,
+  onOpenQuickMemos, memoDialogOpen, lastOpened,
 }: DiaryEditorProps) {
   const { date, data, completedHabitIds = [] } = initial
+  const sectionsRef = useRef<SectionControls>(null)
+  const memoQuery = useQuickMemos(date, isActive && !memoDialogOpen)
   const [title, setTitle] = useState(data?.title ?? '')
   const [tags, setTags] = useState(data?.tags ?? '')
   const [content, setContent] = useState(data?.content ?? '')
@@ -149,9 +177,10 @@ function DiaryEditor({
 
   const busy = isSaving || isSwitching || isAiWorking || Boolean(photoDraft.reading)
   const formRef = useRef<HTMLFormElement>(null)
+  const notes = collectEventNotes(eventDrafts)
   const { status, updatedAt, hasContent, flush, discard } = useDiaryAutosave(initial, {
     title, content, tags, selectedFixedTagIds, bulletPoints, meals, moodScore, conditionScore,
-    eventNotes: collectEventNotes(eventDrafts),
+    eventNotes: notes,
     ...habitChanges(completedHabitIds, habitChecks),
   }, photoDraft, isActive)
 
@@ -231,6 +260,13 @@ function DiaryEditor({
     handledRequest.current = requestedDate
     void switchDate(requestedDate.date)
   }, [busy, requestedDate, switchDate])
+
+  useEffect(() => {
+    if (!isActive || busy || requestedDate?.date !== date || lastOpened.current === requestedDate) return
+    lastOpened.current = requestedDate
+    if (requestedDate.section) sectionsRef.current?.reveal(requestedDate.section)
+    else contentRef.current?.focus({ preventScroll: true })
+  }, [isActive, busy, date, requestedDate, lastOpened])
 
   const getMergedTags = () => {
     const customTags = tags
@@ -348,7 +384,7 @@ function DiaryEditor({
         setMessage('下書きを保存できませんでした。もう一度お試しください。')
         return
       }
-      const result = await window.logApp.saveEntry({
+      await window.logApp.saveEntry({
         date,
         title,
         tags: mergedTags,
@@ -367,8 +403,9 @@ function DiaryEditor({
 
       openDate(
         getTodayString(),
-        `${date} の日記を保存しました。ID ${result.id} · タグ ${result.tagCount}件 · 習慣 ${result.habitLogCount}件`,
+        `${date} の日記を保存しました。`,
       )
+      window.scrollTo({ top: 0 })
     } catch (error) {
       console.error('日記の保存に失敗しました:', error)
       setMessage('保存に失敗しました。SQLite の接続状態を確認してください。')
@@ -377,10 +414,221 @@ function DiaryEditor({
     }
   }
 
+  const recordedMeals = MEAL_KEYS.filter((key) => meals[key].trim() || photoDraft.changes[key])
+  const completed = scheduledHabitSettings.filter((habit) => habitChecks[habit.id]).length
+  const memoCount = memoQuery.result?.memos.length ?? 0
+  const bulletCount = bulletPoints.split('\n').filter((line) => line.replace(/[・\s]/g, '')).length
+  const tagCount = getMergedTags().length
+
+  const sections = {
+    quick: {
+      hint: memoQuery.error ? '取得エラー' : memoCount ? `${memoCount}件` : 'この日のメモ',
+      summary: notes.some((note) => note.quickMemoId) ? '取り込み済み' : '',
+      body: (
+        <DiaryQuickMemos
+          query={memoQuery}
+          drafts={eventDrafts}
+          disabled={busy}
+          onManage={() => onOpenQuickMemos(date)}
+          onImport={(memos) => {
+            setEventDrafts((current) => appendMemoEvents(current, memos))
+            sectionsRef.current?.reveal('events')
+          }}
+          onGenerate={(memos) => void handleAiRequest('generate', memos)}
+          aiMessage={aiMessage}
+          generating={isAiWorking}
+        />
+      ),
+    },
+    events: {
+      hint: '5W1H',
+      summary: notes.length ? `${notes.length}件` : '',
+      body: (
+        <EventNotesEditor
+          embedded
+          drafts={eventDrafts}
+          onChange={setEventDrafts}
+          content={content}
+          onContentChange={setContent}
+          contentRef={contentRef}
+          disabled={isSaving || isAiWorking}
+        />
+      ),
+    },
+    bullets: {
+      summary: bulletCount ? `${bulletCount}行` : '',
+      body: (
+        <label className="field">
+          <textarea
+            aria-label="箇条書きメモ"
+            rows={4}
+            placeholder="・ 朝に散歩した"
+            value={bulletPoints}
+            onFocus={handleBulletPointsFocus}
+            onKeyDown={handleBulletPointsKeyDown}
+            onChange={(event) => setBulletPoints(event.target.value)}
+          />
+        </label>
+      ),
+    },
+    meals: {
+      hint: photoDraft.error ? '写真を確認' : '朝・昼・夕',
+      summary: recordedMeals.map((key) => MEAL_LABELS[key]).join('・'),
+      body: (
+        <MealEditor
+          values={meals}
+          onTextChange={(meal, text) => setMeals({ ...meals, [meal]: text })}
+          draft={photoDraft}
+          onDraftChange={setPhotoDraft}
+          disabled={isSaving}
+        />
+      ),
+    },
+    condition: {
+      summary: CONDITION_OPTIONS.find((option) => option.value === conditionScore)?.label,
+      body: (
+        <ScorePicker label="体調" score={conditionScore} options={CONDITION_OPTIONS} onChange={setConditionScore} />
+      ),
+    },
+    habits: {
+      hint: scheduledHabitSettings.length ? `${scheduledHabitSettings.length}件の予定` : '予定なし',
+      summary: completed ? `${completed} / ${scheduledHabitSettings.length} 達成` : '',
+      body: (
+        <section className="habit-fieldset" aria-labelledby="today-habits-heading">
+          <div className="habit-fieldset-header">
+            <h3 id="today-habits-heading">
+              この日の習慣（{WEEKDAYS.find((weekday) => weekday.value === selectedDateWeekday)?.label ?? '-'}）
+            </h3>
+            <SettingsShortcuts
+              target="習慣"
+              onAdd={() => setOpenSettingsModal({ target: 'habit', mode: 'add' })}
+              onManage={() => setOpenSettingsModal({ target: 'habit', mode: 'manage' })}
+            />
+          </div>
+          <div className="habit-check-list">
+            {scheduledHabitSettings.length > 0 ? (
+              scheduledHabitSettings.map((habit) => (
+                <label key={habit.id}>
+                  <input
+                    type="checkbox"
+                    checked={habitChecks[habit.id] ?? false}
+                    onChange={(event) =>
+                      setHabitChecks((currentChecks) => ({
+                        ...currentChecks,
+                        [habit.id]: event.target.checked,
+                      }))
+                    }
+                  />
+                  {habit.name}
+                </label>
+              ))
+            ) : (
+              <p className="empty-habit-message">この曜日に予定されている習慣はありません。</p>
+            )}
+          </div>
+        </section>
+      ),
+    },
+    tags: {
+      summary: tagCount ? `タグ ${tagCount}件` : '',
+      body: (
+        <div className="field">
+          <div className="field-heading">
+            <label htmlFor="diary-tags">タグ</label>
+            <SettingsShortcuts
+              target="タグ"
+              onAdd={() => setOpenSettingsModal({ target: 'tag', mode: 'add' })}
+              onManage={() => setOpenSettingsModal({ target: 'tag', mode: 'manage' })}
+            />
+          </div>
+          {fixedTags.length > 0 ? (
+            <div className="fixed-tag-selector" aria-label="固定タグを選択">
+              {fixedTags.map((tag) => {
+                const isSelected = selectedFixedTagIds.includes(tag.id)
+
+                return (
+                  <button
+                    aria-pressed={isSelected}
+                    className={isSelected ? 'active' : ''}
+                    key={tag.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedFixedTagIds((currentIds) =>
+                        isSelected
+                          ? currentIds.filter((id) => id !== tag.id)
+                          : [...currentIds, tag.id],
+                      )
+                    }
+                  >
+                    {tag.name}
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+          <input
+            id="diary-tags"
+            type="text"
+            placeholder="自由入力タグ（例: 仕事, 買い物）"
+            value={tags}
+            onChange={(event) => setTags(event.target.value)}
+          />
+        </div>
+      ),
+    },
+    ai: {
+      hint: isAiWorking ? '作成中…' : aiSettings?.configured ? '利用可能' : '未設定',
+      body: (
+        <section className="ai-assist-panel" aria-labelledby="ai-assist-heading">
+          <div className="ai-assist-header">
+            <div className="ai-assist-title-row">
+              <h3 id="ai-assist-heading">AIアシスト</h3>
+              <span className={aiSettings?.configured ? 'configured' : ''}>
+                {!aiSettings ? '設定確認中' : aiSettings.configured ? '利用可能' : '未設定'}
+              </span>
+            </div>
+            <button
+              className="secondary-button ai-assist-settings-button"
+              type="button"
+              disabled={isAiWorking || isSaving}
+              onClick={onOpenAiSettings}
+            >
+              AI設定を開く
+            </button>
+          </div>
+          <p className="ai-assist-description">
+            出来事メモや箇条書きメモ、食事、タグから本文を作成したり、入力済みの文章を読みやすく整えたりできます。
+          </p>
+          <div className="ai-assist-actions">
+            <button
+              type="button"
+              disabled={isAiWorking || isSaving}
+              onClick={() => void handleAiRequest('generate')}
+            >
+              {aiWorkingMode === 'generate' ? '本文を作成中...' : 'AIで本文を作る'}
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={isAiWorking || isSaving || !content.trim()}
+              onClick={() => void handleAiRequest('rewrite')}
+            >
+              {aiWorkingMode === 'rewrite' ? '文章を調整中...' : 'AIで文章を整える'}
+            </button>
+          </div>
+          <p className="ai-assist-notice">
+            食事の写真を除く日記の入力内容をOpenAI APIへ送信します。提案は「本文に反映」を選ぶと下書きに保存されます。
+          </p>
+          {aiMessage ? <p className="ai-assist-message" role="status">{aiMessage}</p> : null}
+        </section>
+      ),
+    },
+  }
+
   return (
     <form
       ref={formRef}
-      className="log-form"
+      className="log-form diary-editor"
       hidden={!isActive}
       onSubmit={(event) => {
         event.preventDefault()
@@ -404,228 +652,21 @@ function DiaryEditor({
         disabled={busy}
       />
 
-      <label className="field">
-        <span>タイトル</span>
-        <input
-          type="text"
-          placeholder="無題"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </label>
-
-      <DiaryQuickMemos
-        date={date}
-        active={isActive && !memoDialogOpen}
-        drafts={eventDrafts}
-        disabled={busy}
-        onManage={() => onOpenQuickMemos(date)}
-        onImport={(memos) => setEventDrafts((current) => appendMemoEvents(current, memos))}
-        onGenerate={(memos) => void handleAiRequest('generate', memos)}
-        aiMessage={aiMessage}
-        generating={isAiWorking}
-      />
-
-      <EventNotesEditor
-        drafts={eventDrafts}
-        onChange={setEventDrafts}
-        content={content}
-        onContentChange={setContent}
-        contentRef={contentRef}
-        disabled={isSaving || isAiWorking}
-      />
-
-      <fieldset className="wellbeing-fieldset">
-        <legend>今日の調子（任意）</legend>
-        <div className="wellbeing-input-grid">
-          <label>
-            <span>気分</span>
-            <select
-              value={moodScore ?? ''}
-              onChange={(event) => setMoodScore(parseWellbeingScore(event.target.value))}
-            >
-              <option value="">未設定</option>
-              {MOOD_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.emoji} {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>体調</span>
-            <select
-              value={conditionScore ?? ''}
-              onChange={(event) => setConditionScore(parseWellbeingScore(event.target.value))}
-            >
-              <option value="">未設定</option>
-              {CONDITION_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.emoji} {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset className="meal-fieldset">
-        <legend>今日の食事（任意）</legend>
-        <MealEditor
-          values={meals}
-          onTextChange={(meal, text) => setMeals({ ...meals, [meal]: text })}
-          draft={photoDraft}
-          onDraftChange={setPhotoDraft}
-          disabled={isSaving}
-        />
-      </fieldset>
-
-      <div className="field">
-        <div className="field-heading">
-          <label htmlFor="diary-tags">タグ</label>
-          <SettingsShortcuts
-            target="タグ"
-            onAdd={() => setOpenSettingsModal({ target: 'tag', mode: 'add' })}
-            onManage={() => setOpenSettingsModal({ target: 'tag', mode: 'manage' })}
-          />
-        </div>
-        {fixedTags.length > 0 ? (
-          <div className="fixed-tag-selector" aria-label="固定タグを選択">
-            {fixedTags.map((tag) => {
-              const isSelected = selectedFixedTagIds.includes(tag.id)
-
-              return (
-                <button
-                  aria-pressed={isSelected}
-                  className={isSelected ? 'active' : ''}
-                  key={tag.id}
-                  type="button"
-                  onClick={() =>
-                    setSelectedFixedTagIds((currentIds) =>
-                      isSelected
-                        ? currentIds.filter((id) => id !== tag.id)
-                        : [...currentIds, tag.id],
-                    )
-                  }
-                >
-                  {tag.name}
-                </button>
-              )
-            })}
-          </div>
-        ) : null}
-        <input
-          id="diary-tags"
-          type="text"
-          placeholder="自由入力タグ（例: 仕事, 買い物）"
-          value={tags}
-          onChange={(event) => setTags(event.target.value)}
-        />
-      </div>
-
-      <label className="field">
-        <span>箇条書きメモ</span>
-        <textarea
-          rows={4}
-          placeholder="・ 朝に散歩した"
-          value={bulletPoints}
-          onFocus={handleBulletPointsFocus}
-          onKeyDown={handleBulletPointsKeyDown}
-          onChange={(event) => setBulletPoints(event.target.value)}
-        />
-      </label>
-
-      <label className="field">
-        <span>出来事・日記</span>
-        <textarea
-          ref={contentRef}
-          rows={4}
+      <div className="diary-paper">
+        <input aria-label="タイトル" type="text" placeholder="タイトル（任意）"
+          value={title} onChange={(event) => setTitle(event.target.value)} />
+        <textarea ref={contentRef} rows={4} aria-label="日記本文"
           placeholder="今日はどんな一日でしたか？"
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-        />
-      </label>
+          value={content} onChange={(event) => setContent(event.target.value)} />
+        <small>{Array.from(content).length}文字</small>
+      </div>
+      <ScorePicker label="気分" score={moodScore} options={MOOD_OPTIONS} onChange={setMoodScore} />
 
-      <section className="ai-assist-panel" aria-labelledby="ai-assist-heading">
-        <div className="ai-assist-header">
-          <div className="ai-assist-title-row">
-            <h3 id="ai-assist-heading">AIアシスト</h3>
-            <span className={aiSettings?.configured ? 'configured' : ''}>
-              {!aiSettings ? '設定確認中' : aiSettings.configured ? '利用可能' : '未設定'}
-            </span>
-          </div>
-          <button
-            className="secondary-button ai-assist-settings-button"
-            type="button"
-            disabled={isAiWorking || isSaving}
-            onClick={onOpenAiSettings}
-          >
-            AI設定を開く
-          </button>
-        </div>
-        <p className="ai-assist-description">
-          出来事メモや箇条書きメモ、食事、タグから本文を作成したり、入力済みの文章を読みやすく整えたりできます。
-        </p>
-        <div className="ai-assist-actions">
-          <button
-            type="button"
-            disabled={isAiWorking || isSaving}
-            onClick={() => void handleAiRequest('generate')}
-          >
-            {aiWorkingMode === 'generate' ? '本文を作成中...' : 'AIで本文を作る'}
-          </button>
-          <button
-            className="secondary-button"
-            type="button"
-            disabled={isAiWorking || isSaving || !content.trim()}
-            onClick={() => void handleAiRequest('rewrite')}
-          >
-            {aiWorkingMode === 'rewrite' ? '文章を調整中...' : 'AIで文章を整える'}
-          </button>
-        </div>
-        <p className="ai-assist-notice">
-          食事の写真を除く日記の入力内容をOpenAI APIへ送信します。提案は「本文に反映」を選ぶと下書きに保存されます。
-        </p>
-        {aiMessage ? <p className="ai-assist-message" role="status">{aiMessage}</p> : null}
-      </section>
-
-      <section className="habit-fieldset" aria-labelledby="today-habits-heading">
-        <div className="habit-fieldset-header">
-          <h3 id="today-habits-heading">
-            今日の習慣（{WEEKDAYS.find((weekday) => weekday.value === selectedDateWeekday)?.label ?? '-'}）
-          </h3>
-          <SettingsShortcuts
-            target="習慣"
-            onAdd={() => setOpenSettingsModal({ target: 'habit', mode: 'add' })}
-            onManage={() => setOpenSettingsModal({ target: 'habit', mode: 'manage' })}
-          />
-        </div>
-        <div className="habit-check-list">
-          {scheduledHabitSettings.length > 0 ? (
-            scheduledHabitSettings.map((habit) => (
-              <label key={habit.id}>
-                <input
-                  type="checkbox"
-                  checked={habitChecks[habit.id] ?? false}
-                  onChange={(event) =>
-                    setHabitChecks((currentChecks) => ({
-                      ...currentChecks,
-                      [habit.id]: event.target.checked,
-                    }))
-                  }
-                />
-                {habit.name}
-              </label>
-            ))
-          ) : (
-            <p className="empty-habit-message">この曜日に予定されている習慣はありません。</p>
-          )}
-        </div>
-      </section>
+      <DiarySections items={sections} controls={sectionsRef} />
 
       <div className="form-actions">
         <button type="submit" disabled={busy}>
-          {isSaving ? '保存中...' : photoDraft.reading ? '写真を準備中…' : '保存する'}
+          {isSaving ? '保存中...' : photoDraft.reading ? '写真を準備中…' : '日記を保存'}
         </button>
         <button
           className="secondary-button"
@@ -671,6 +712,7 @@ function DiaryEditor({
             setTitle(aiDraftPreview.draft.title)
             setContent(aiDraftPreview.draft.content)
             setAiDraftPreview(null)
+            requestAnimationFrame(() => contentRef.current?.focus())
             setAiMessage('AIの提案を本文に反映しました。内容を確認してから保存してください。')
           }}
           onClose={() => setAiDraftPreview(null)}

@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { collectEventNotes, type EventNoteDraft } from '../../shared/eventNotes'
 import type { QuickMemo } from '../../shared/quickMemos'
-import { useQuickMemos } from './useQuickMemos'
+import type { useQuickMemos } from './useQuickMemos'
 
 type DiaryQuickMemosProps = {
-  date: string
-  active: boolean
+  query: ReturnType<typeof useQuickMemos>
   drafts: EventNoteDraft[]
   disabled: boolean
   onManage: () => void
@@ -16,9 +15,9 @@ type DiaryQuickMemosProps = {
 }
 
 export function DiaryQuickMemos({
-  date, active, drafts, disabled, onManage, onImport, onGenerate, aiMessage, generating,
+  query, drafts, disabled, onManage, onImport, onGenerate, aiMessage, generating,
 }: DiaryQuickMemosProps) {
-  const { result, error, reload } = useQuickMemos(date, active)
+  const { result, error, reload } = query
   const [selected, setSelected] = useState<number[]>([])
   const [usedAi, setUsedAi] = useState(false)
 
@@ -28,7 +27,12 @@ export function DiaryQuickMemos({
       <button type="button" className="secondary-button" onClick={reload}>再試行</button>
     </div>
   )
-  if (!result?.memos.length) return null
+  if (!result) return <p role="status">読み込み中…</p>
+  if (!result.memos.length) return (
+    <button type="button" className="secondary-button" disabled={disabled} onClick={onManage}>
+      ＋ この日のメモを追加
+    </button>
+  )
 
   const imported = new Set(collectEventNotes(drafts).map((note) => note.quickMemoId))
   const available = result.memos.filter((memo) => !imported.has(memo.id))

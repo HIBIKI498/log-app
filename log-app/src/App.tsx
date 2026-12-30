@@ -93,9 +93,10 @@ function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const openDiaryForDate = (date: string) => {
+  const openDiaryForDate = (date: string, section?: DiaryDateRequest['section']) => {
+    window.scrollTo({ top: 0 })
     setDiaryDateRequest((currentRequest) => ({
-      date,
+      date, section,
       requestId: (currentRequest?.requestId ?? 0) + 1,
     }))
     setActiveView('diary')
@@ -145,8 +146,7 @@ function App() {
             onClose={() => setMemoDate(null)}
             onDiary={(date) => {
               setMemoDate(null)
-              openDiaryForDate(date)
-              window.scrollTo({ top: 0 })
+              openDiaryForDate(date, 'quick')
             }}
           />
         )}

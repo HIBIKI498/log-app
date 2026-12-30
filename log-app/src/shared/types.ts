@@ -5,6 +5,7 @@ export type FeaturePageProps = {
 export type DiaryDateRequest = {
   date: string
   requestId: number
+  section?: 'quick' | 'meals' | 'habits'
 }
 
 export type SettingsItem = {
