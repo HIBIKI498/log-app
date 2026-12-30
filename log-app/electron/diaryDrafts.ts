@@ -21,6 +21,7 @@ const draftSchema: z.ZodType<DiaryDraftData> = z.object({
   moodScore: score,
   conditionScore: score,
   checkedHabitIds: ids,
+  uncheckedHabitIds: ids.optional(),
 })
 
 export function createDraftTables(db: DatabaseSync) {

@@ -5,7 +5,7 @@ import {
 } from '../../shared/bulletPoints'
 import { getIsoWeekday, getTodayString } from '../../shared/date'
 import { DeleteConfirmationModal } from '../../shared/DeleteConfirmationModal'
-import type { DiaryDraftResult } from '../../shared/diaryDraft'
+import { habitChanges, restoreHabitChecks, type DiaryDraftResult } from '../../shared/diaryDraft'
 import { collectEventNotes, createEventDraft } from '../../shared/eventNotes'
 import { DiaryQuickMemos } from '../quickMemos/DiaryQuickMemos'
 import { appendMemoEvents, memoEvents, type QuickMemo } from '../../shared/quickMemos'
@@ -116,7 +116,7 @@ function DiaryEditor({
   isActive, onOpenAiSettings, requestedDate, initial, selection, openDate,
   onOpenQuickMemos, memoDialogOpen,
 }: DiaryEditorProps) {
-  const { date, data } = initial
+  const { date, data, completedHabitIds = [] } = initial
   const [title, setTitle] = useState(data?.title ?? '')
   const [tags, setTags] = useState(data?.tags ?? '')
   const [content, setContent] = useState(data?.content ?? '')
@@ -130,7 +130,7 @@ function DiaryEditor({
   const [moodScore, setMoodScore] = useState<WellbeingScore | null>(data?.moodScore ?? null)
   const [conditionScore, setConditionScore] = useState<WellbeingScore | null>(data?.conditionScore ?? null)
   const [habitChecks, setHabitChecks] = useState<Record<number, boolean>>(() =>
-    Object.fromEntries((data?.checkedHabitIds ?? []).map((id) => [id, true])),
+    restoreHabitChecks(completedHabitIds, data),
   )
   const [isSaving, setIsSaving] = useState(false)
   const [isSwitching, setIsSwitching] = useState(false)
@@ -152,7 +152,7 @@ function DiaryEditor({
   const { status, updatedAt, hasContent, flush, discard } = useDiaryAutosave(initial, {
     title, content, tags, selectedFixedTagIds, bulletPoints, meals, moodScore, conditionScore,
     eventNotes: collectEventNotes(eventDrafts),
-    checkedHabitIds: Object.keys(habitChecks).map(Number).filter((id) => habitChecks[id]),
+    ...habitChanges(completedHabitIds, habitChecks),
   }, photoDraft, isActive)
 
   useEffect(() => {

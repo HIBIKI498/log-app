@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createDraftTables, readDiaryDraft, writeDiaryDraft } from '../electron/diaryDrafts.ts'
-import { hasDraftContent } from '../src/shared/diaryDraft.ts'
+import { habitChanges, hasDraftContent, restoreHabitChecks } from '../src/shared/diaryDraft.ts'
 import { PHOTO_PREFIX } from '../src/shared/meals.ts'
 
 const blank = {
@@ -30,6 +30,25 @@ test('日付のみ、空白、箇条書きの点だけでは下書きを作ら�
   assert.equal(hasDraftContent({ ...blank, moodScore: 1 }, {}), true)
   assert.equal(hasDraftContent({ ...blank, checkedHabitIds: [1] }, {}), true)
   assert.equal(hasDraftContent(blank, { lunch: photo }), true)
+})
+
+test('同じ日の2件目は既存の習慣を引き継ぎ、未変更なら下書きに数えない', () => {
+  const completed = [1, 2]
+  const checks = restoreHabitChecks(completed, null)
+  assert.deepEqual(checks, { 1: true, 2: true })
+  assert.equal(hasDraftContent({ ...blank, ...habitChanges(completed, checks) }, {}), false)
+  assert.deepEqual(restoreHabitChecks(completed, { ...blank, checkedHabitIds: [3] }),
+    { 1: true, 2: true, 3: true })
+})
+
+test('チェックを外した場合も入力として保存して復元する', (t) => {
+  const db = openDatabase(t)
+  const changes = habitChanges([1, 2], { 1: false, 2: true, 3: false })
+  assert.deepEqual(changes, { checkedHabitIds: [], uncheckedHabitIds: [1] })
+  assert.equal(hasDraftContent({ ...blank, ...changes }, {}), true)
+  writeDiaryDraft(db, { date, data: { ...blank, ...changes } }, decode)
+  const restored = readDiaryDraft(db, date).data
+  assert.deepEqual(restoreHabitChecks([1, 2], restored), { 1: false, 2: true })
 })
 
 test('入力途中の値を日付別に復元し、日付未指定なら最後に書いた日を開く', (t) => {

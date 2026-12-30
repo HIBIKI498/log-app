@@ -10,6 +10,7 @@ import path from 'node:path'
 import type { AlbumChange, AlbumInput } from '../src/shared/albums'
 import { changeAlbumEntries, createAlbumTables, deleteAlbum, listAlbums, saveAlbum } from './albums'
 import type { DiaryDraftWrite } from '../src/shared/diaryDraft'
+import { readCompletedHabits } from './home'
 import { createDraftTables, readDiaryDraft, writeDiaryDraft } from './diaryDrafts'
 import { createQuickMemoTable, deleteQuickMemo, listQuickMemos, saveQuickMemo } from './quickMemos'
 import type { QuickMemoInput } from '../src/shared/quickMemos'
@@ -917,7 +918,10 @@ function registerIpcHandlers() {
   ))
 
   registerTrustedIpcHandler('drafts:load', (_event, date?: string) => (
-    withDatabase((db) => readDiaryDraft(db, date))
+    withDatabase((db) => {
+      const draft = readDiaryDraft(db, date)
+      return { ...draft, completedHabitIds: readCompletedHabits(db, draft.date) }
+    })
   ))
   registerTrustedIpcHandler('drafts:save', (_event, input: DiaryDraftWrite) => saveDiaryDraft(input))
 
